@@ -69,6 +69,9 @@
   .login-box button.btn-ingresar.flash-ok { box-shadow: 0 0 0 3px var(--green); }
   .login-error { color: var(--red); font-size: 13px; margin-top: 8px; text-align: center; display: none; }
   .login-error.show { display: block; }
+  .login-olvide { display: block; width: 100%; text-align: center; margin-top: 12px; background: none; border: none; color: var(--accent); font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .login-reset-ok { color: var(--green); font-size: 13px; margin-top: 8px; text-align: center; display: none; }
+  .login-reset-ok.show { display: block; }
 
   .panel { display: none; }
   .panel.show { display: block; }
@@ -258,6 +261,8 @@
   </div>
   <button class="btn-ingresar" id="btnIngresar" onclick="intentarLogin()">Ingresar</button>
   <div class="login-error" id="loginError">Email o contraseña incorrectos.</div>
+  <div class="login-reset-ok" id="loginResetOk">Te enviamos un mail para elegir una nueva contraseña.</div>
+  <button type="button" class="login-olvide" id="btnOlvideClave" onclick="enviarResetPassword()">¿Olvidaste tu contraseña?</button>
 </div>
 
 <div class="panel" id="panelPrincipal">
@@ -440,7 +445,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import {
-    getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut
+    getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail
   } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
   import {
     getFirestore, collection, getDocs, addDoc, deleteDoc, doc, serverTimestamp, Timestamp, onSnapshot
@@ -467,9 +472,32 @@
     const email = document.getElementById("loginEmail").value.trim();
     const password = document.getElementById("loginPassword").value;
     document.getElementById("loginError").classList.remove("show");
+    document.getElementById("loginResetOk").classList.remove("show");
     try {
       await signInWithEmailAndPassword(auth, email, password);
     } catch (e) {
+      document.getElementById("loginError").textContent = "Email o contraseña incorrectos.";
+      document.getElementById("loginError").classList.add("show");
+      console.error(e);
+    }
+  };
+
+  // "¿Olvidaste tu contraseña?": manda el mail de restablecimiento de
+  // Firebase al email que haya escrito (si no escribió ninguno, se lo pide).
+  window.enviarResetPassword = async function () {
+    const email = document.getElementById("loginEmail").value.trim();
+    document.getElementById("loginError").classList.remove("show");
+    document.getElementById("loginResetOk").classList.remove("show");
+    if (!email) {
+      document.getElementById("loginError").textContent = "Escribí tu email arriba y volvé a tocar \"¿Olvidaste tu contraseña?\".";
+      document.getElementById("loginError").classList.add("show");
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      document.getElementById("loginResetOk").classList.add("show");
+    } catch (e) {
+      document.getElementById("loginError").textContent = "No pudimos enviar el mail. Revisá que el email esté bien escrito.";
       document.getElementById("loginError").classList.add("show");
       console.error(e);
     }
