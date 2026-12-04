@@ -1067,7 +1067,7 @@
             ticks: { display: false, stepSize: pasoGrid },
             grid: { color: "#d8cbb0", borderDash: [4, 4] }
           },
-          y: { ticks: { color: "#f5ece3" }, grid: { display: false } }
+          y: { ticks: { color: "#1c1a16", font: { weight: "600" } }, grid: { display: false } }
         }
       },
       plugins: [crearPluginValorFueraBarra(v => Math.round(v)), crearPluginEscalaArriba(pasoGrid, calcularPasoLabel(maxEscala))]
@@ -1116,7 +1116,7 @@
             ticks: { display: false, stepSize: 5 },
             grid: { color: "#d8cbb0", borderDash: [4, 4] }
           },
-          y: { ticks: { color: "#f5ece3" }, grid: { display: false } }
+          y: { ticks: { color: "#1c1a16", font: { weight: "600" } }, grid: { display: false } }
         }
       },
       plugins: [crearPluginValorFueraBarra(v => fmtMinSeg(v)), crearPluginEscalaArriba(5, 15), {
