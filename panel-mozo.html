@@ -129,7 +129,10 @@
   .asignar-mozo .titulo-seccion { font-size: 13px; font-weight: 700; color: var(--text-dim); margin-bottom: 8px; }
   .asignar-mozo .lista-mozos { display: flex; gap: 8px; flex-wrap: wrap; }
   .asignar-mozo button { padding: 10px 14px; border-radius: 10px; border: 2px solid var(--accent); background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; }
-  .mozo-asignado-tag { background: rgba(0,0,0,0.05); border: 1px solid rgba(0,0,0,0.12); border-radius: 10px; padding: 10px; font-size: 13px; margin-bottom: 16px; }
+  .asignar-mozo button.btn-sin-mozo { border-color: var(--gris); color: var(--gris); }
+  .mozo-asignado-tag { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(0,0,0,0.05); border: 1px solid rgba(0,0,0,0.12); border-radius: 10px; padding: 10px; font-size: 13px; margin-bottom: 16px; }
+  .btn-cambiar-mozo { padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--accent); background: transparent; color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .aviso-asignar-obligatorio { padding: 14px; border-radius: 10px; background: rgba(192,57,43,0.1); border: 1.5px dashed var(--rojo); color: var(--text); font-size: 13.5px; text-align: center; }
 
   .evento-row { background: var(--card2); border-radius: 10px; padding: 12px; margin-bottom: 10px; transition: transform 0.1s; }
   /* Fila de "pide la cuenta": todo el rectángulo es tocable para marcar atendido */
@@ -1090,16 +1093,16 @@
     const eventos = eventosVisitaActual(mesa).filter(e => e.estado !== "resuelto");
     const info = mesasInfo[mesa] || {};
 
-    // Asignación de mozo
+    // Asignación de mozo: es obligatoria para poder gestionar la mesa (salvo
+    // que se elija explícitamente "Sin mozo" como excepción).
     const asigEl = document.getElementById("asignacionMozo");
-    if (info.mozoAsignado) {
-      asigEl.innerHTML = `<div class="mozo-asignado-tag">Atiende: <strong>${info.mozoAsignado}</strong></div>`;
-    } else {
+    function pintarFormularioAsignarMozo() {
       asigEl.innerHTML = `
         <div class="asignar-mozo">
-          <div class="titulo-seccion">Asignar mozo</div>
+          <div class="titulo-seccion">¿Qué mozo atiende esta mesa?</div>
           <div class="lista-mozos">
             ${NOMBRES_MOZOS.map(n => `<button data-mozo="${n}">${n}</button>`).join("")}
+            <button class="btn-sin-mozo" data-mozo="Sin mozo">Sin mozo (excepción)</button>
           </div>
         </div>`;
       asigEl.querySelectorAll("[data-mozo]").forEach(btn => {
@@ -1109,12 +1112,27 @@
         });
       });
     }
+    if (info.mozoAsignado) {
+      const esExcepcion = info.mozoAsignado === "Sin mozo";
+      asigEl.innerHTML = `<div class="mozo-asignado-tag">${esExcepcion ? "Sin mozo asignado (excepción)" : `Atiende: <strong>${info.mozoAsignado}</strong>`} <button class="btn-cambiar-mozo" id="btnCambiarMozo">Cambiar</button></div>`;
+      document.getElementById("btnCambiarMozo").addEventListener("click", pintarFormularioAsignarMozo);
+    } else {
+      pintarFormularioAsignarMozo();
+    }
 
     const cont = document.getElementById("modalEventos");
     document.getElementById("modalMotivo").textContent =
       eventos.length === 0 ? "No hay nada pendiente en esta mesa." : `${eventos.length} evento(s) pendiente(s)`;
 
     if (eventos.length === 0) { cont.innerHTML = ""; return; }
+
+    // Mientras no se haya elegido un mozo (o la excepción "Sin mozo"), no se
+    // puede accionar ningún evento de la mesa: evita que se gestione un
+    // pedido sin que quede registrado quién lo atendió.
+    if (!info.mozoAsignado) {
+      cont.innerHTML = `<div class="aviso-asignar-obligatorio">Para gestionar esta mesa, primero elegí arriba qué mozo la atiende (o "Sin mozo" si es una excepción).</div>`;
+      return;
+    }
 
     cont.innerHTML = eventos.map(ev => {
       const tag = etiquetaTipo(ev);

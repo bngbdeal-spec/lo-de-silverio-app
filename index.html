@@ -273,6 +273,10 @@
 
   /* Opciones en chips (punto de cocción) */
   .opciones-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .puntos-pago-box { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: rgba(169,118,63,0.12); border: 1.5px dashed var(--accent); margin-bottom: 14px; }
+  .puntos-pago-txt { font-size: 12.5px; color: var(--text); font-weight: 600; }
+  .btn-aplicar-puntos { padding: 10px 14px; border-radius: 10px; border: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; }
+  .btn-aplicar-puntos:active { transform: scale(0.98); }
   .opcion-chip { padding: 10px 14px; border-radius: 10px; border: 2px solid var(--accent-dark); background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
   .opcion-chip.selected { background: var(--accent); color: #1a1310; border-color: var(--accent); }
   .opcion-chip.wide { flex-basis: 100%; }
@@ -483,6 +487,10 @@
     <div id="pasoMetodo">
       <h2>¿Cómo vas a pagar?</h2>
       <div class="sub">💵 Efectivo: 10% más barato · 💳 Tarjeta: sin descuento (sale más caro)</div>
+      <div class="puntos-pago-box hidden-step" id="puntosPagoBox">
+        <div class="puntos-pago-txt" id="puntosPagoTxt"></div>
+        <button class="btn-aplicar-puntos hidden-step" id="btnAplicarPuntosPago" onclick="canjearPuntos()">🎁 Aplicar descuento de puntos (10%)</button>
+      </div>
       <div class="opciones-grid">
         <button class="opcion-chip" data-metodo="efectivo">💵 Efectivo<br/><span class="monto-metodo" id="montoEfectivoChip"></span></button>
         <button class="opcion-chip" data-metodo="tarjeta">💳 Tarjeta<br/><span class="monto-metodo" id="montoTarjetaChip"></span></button>
@@ -759,6 +767,8 @@
       guardarClienteSesion();
       puntosCanjeadosEnEstaVisita = true;
       renderPanelPuntos();
+      renderPuntosEnPago();
+      actualizarPreviewMetodos();
       actualizarResumenCuenta();
       showToast(`Canjeaste ${PUNTOS_UMBRAL_CANJE.toLocaleString("es-UY")} puntos por ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento en tu cuenta 🎉`);
     } catch (e) { console.error(e); showToast("No se pudo canjear. Probá de nuevo.", true); }
@@ -1469,14 +1479,40 @@
     document.getElementById("montoPropinaWrap").classList.add("hidden-step");
     document.getElementById("pasoMetodo").classList.remove("hidden-step");
     document.getElementById("pasoPropina").classList.add("hidden-step");
-    // Vista previa de lo que pagaría con cada método (sin propina todavía, eso se elige en el paso siguiente)
+    renderPuntosEnPago();
+    actualizarPreviewMetodos();
+    document.getElementById("modalCuenta").classList.add("show");
+  };
+  // Vista previa de lo que pagaría con cada método (sin propina todavía, eso se elige en el paso siguiente)
+  function actualizarPreviewMetodos() {
     let previewBase = totalConsumidoAcumulado;
     if (puntosCanjeadosEnEstaVisita) previewBase = Math.round(previewBase * (1 - PUNTOS_DESCUENTO_CANJE));
     const previewEfectivo = Math.round(previewBase * (1 - DESCUENTO_EFECTIVO));
     document.getElementById("montoTarjetaChip").textContent = `$${previewBase} + propina`;
     document.getElementById("montoEfectivoChip").textContent = `$${previewEfectivo} + propina`;
-    document.getElementById("modalCuenta").classList.add("show");
-  };
+  }
+  // Muestra, en el primer paso del pago, si el cliente logueado tiene puntos
+  // suficientes para canjear el 10% de descuento, para que no tenga que ir a
+  // buscar el panel de puntos por separado.
+  function renderPuntosEnPago() {
+    const box = document.getElementById("puntosPagoBox");
+    const txt = document.getElementById("puntosPagoTxt");
+    const btn = document.getElementById("btnAplicarPuntosPago");
+    if (!clienteLogueado()) { box.classList.add("hidden-step"); return; }
+    box.classList.remove("hidden-step");
+    const puntos = clienteSesion.puntos || 0;
+    if (puntosCanjeadosEnEstaVisita) {
+      txt.textContent = "✓ Ya aplicaste tu 10% de descuento por puntos en esta cuenta.";
+      btn.classList.add("hidden-step");
+    } else if (puntos >= PUNTOS_UMBRAL_CANJE) {
+      txt.textContent = `Tenés ${puntos.toLocaleString("es-UY")} puntos acumulados: alcanzan para un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+      btn.classList.remove("hidden-step");
+    } else {
+      const faltan = PUNTOS_UMBRAL_CANJE - puntos;
+      txt.textContent = `Tenés ${puntos.toLocaleString("es-UY")} puntos acumulados. Te faltan ${faltan.toLocaleString("es-UY")} para el ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+      btn.classList.add("hidden-step");
+    }
+  }
   window.cerrarModalCuenta = function () { document.getElementById("modalCuenta").classList.remove("show"); };
   document.getElementById("modalCuenta").addEventListener("click", (e) => {
     if (e.target.id === "modalCuenta") cerrarModalCuenta();
