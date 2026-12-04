@@ -614,7 +614,7 @@
 <div class="aviso-full azul" id="avisoDescuentoFuturo">
   <div class="emoji-aviso">🎁</div>
   <div class="titulo-aviso">¡Gracias por tu visita!</div>
-  <div class="sub-aviso">Cuando vuelvas, ingresá con tu usuario y vas a tener 10% de descuento en tus pedidos.</div>
+  <div class="sub-aviso" id="subAvisoDescuentoFuturo">Seguís sumando puntos por cada $1 gastado. Al llegar a 5.000 puntos los podés canjear por un 10% de descuento en la cuenta.</div>
   <button onclick="document.getElementById('avisoDescuentoFuturo').classList.remove('show')">Entendido</button>
 </div>
 
@@ -1725,8 +1725,19 @@
 
   // ---------- Registro de cliente (opcional, para descuentos futuros) ----------
   function mostrarRegistroSiCorresponde() {
-    if (!clienteLogueado()) document.getElementById("avisoRegistro").classList.add("show");
-    else document.getElementById("avisoDescuentoFuturo").classList.add("show");
+    if (!clienteLogueado()) {
+      document.getElementById("avisoRegistro").classList.add("show");
+    } else {
+      const puntos = clienteSesion.puntos || 0;
+      const sub = document.getElementById("subAvisoDescuentoFuturo");
+      if (puntos >= PUNTOS_UMBRAL_CANJE) {
+        sub.textContent = `Ya tenés ${puntos.toLocaleString("es-UY")} puntos acumulados: en tu próxima visita los podés canjear por un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+      } else {
+        const faltan = PUNTOS_UMBRAL_CANJE - puntos;
+        sub.textContent = `Llevás ${puntos.toLocaleString("es-UY")} puntos acumulados. Te faltan ${faltan.toLocaleString("es-UY")} para poder canjear un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+      }
+      document.getElementById("avisoDescuentoFuturo").classList.add("show");
+    }
   }
   window.omitirRegistro = function () {
     document.getElementById("avisoRegistro").classList.remove("show");

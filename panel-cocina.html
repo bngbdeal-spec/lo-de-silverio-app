@@ -292,15 +292,19 @@
   // el mozo (mismo criterio que panel-mozo.html). Estos nombres nunca deben
   // aparecer en el panel de cocina, ni mandar un pedido entero si es lo único que tiene.
   const NOMBRES_BEBIDAS_COCINA = new Set([
-    "Agua mineral (500mL)", "Agua mineral (950mL)", "Refresco (330mL)", "Refresco (1L)",
-    "Cerveza sin alcohol (330mL)", "Jugo de naranjas (350mL)", "Licuado de frutas (350mL)",
-    "Pomelada (800mL)", "Limonada (800mL)", "Martini bianco / rosso", "Campari",
-    "Martini Bitter", "Angostura Bitter", "Fernet Branca", "Baileys", "Brandy", "Drambuie"
+    // Tragos
+    "Gin Tonic", "Aperol", "Fernet Branca con cola", "Vermouth Carpano (rosso / bianco)",
+    "Negroni", "Mojito", "Caipirinha", "Campari", "Johnnie Walker Red Label",
+    "Johnnie Walker Black Label", "Ron Bacardí con cola", "Martini (bianco o rosso)",
+    "Gancia", "Vermouth Oyama", "Amarga Obrero con pomelo", "Terma", "Limoncelo",
+    "Whiskey americano — Jack Daniel's N°7", "Patricia", "Stella Artois", "Zillertal", "Chopp 330mL",
+    // Refrescos
+    "Jarra agua saborizada", "Limonada 500mL", "Jugo 500mL", "Agua mineral 500mL",
+    "Refresco 500mL", "Refresco grande", "Cerveza sin alcohol 330mL", "Cerveza sin gluten 330mL"
   ]);
   const NOMBRES_POSTRES_CAFE_COCINA = new Set([
-    "Flan de leche condensada", "Manzanas al ron", "Torta helada Carbonada", "Cheesecake de maracuyá",
-    "Café expreso", "Café doble", "Cortado", "Café con leche", "Capuchino",
-    "Té Twinings", "Té negro", "Té verde", "Manzanilla", "Menta", "Boldo"
+    "Flan c/dulce", "Brownie con helado", "Parfait de almendras", "Cheesecake",
+    "Lemon pie", "Helado artesanal", "Volcán de chocolate", "Café"
   ]);
   const NOMBRES_ENTRADAS_COCINA = new Set([]);
   function esItemRapidoCocina(nombre) {

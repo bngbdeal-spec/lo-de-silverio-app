@@ -747,18 +747,22 @@
   // (bebidas, aperitivos): mismos nombres exactos que usa el menú del
   // cliente (index.html), para que el pedido real se separe igual que el demo.
   const NOMBRES_BEBIDAS_MOZO = new Set([
-    "Agua mineral (500mL)", "Agua mineral (950mL)", "Refresco (330mL)", "Refresco (1L)",
-    "Cerveza sin alcohol (330mL)", "Jugo de naranjas (350mL)", "Licuado de frutas (350mL)",
-    "Pomelada (800mL)", "Limonada (800mL)", "Martini bianco / rosso", "Campari",
-    "Martini Bitter", "Angostura Bitter", "Fernet Branca", "Baileys", "Brandy", "Drambuie"
+    // Tragos
+    "Gin Tonic", "Aperol", "Fernet Branca con cola", "Vermouth Carpano (rosso / bianco)",
+    "Negroni", "Mojito", "Caipirinha", "Campari", "Johnnie Walker Red Label",
+    "Johnnie Walker Black Label", "Ron Bacardí con cola", "Martini (bianco o rosso)",
+    "Gancia", "Vermouth Oyama", "Amarga Obrero con pomelo", "Terma", "Limoncelo",
+    "Whiskey americano — Jack Daniel's N°7", "Patricia", "Stella Artois", "Zillertal", "Chopp 330mL",
+    // Refrescos
+    "Jarra agua saborizada", "Limonada 500mL", "Jugo 500mL", "Agua mineral 500mL",
+    "Refresco 500mL", "Refresco grande", "Cerveza sin alcohol 330mL", "Cerveza sin gluten 330mL"
   ]);
   function esBebidaMozo(nombre) { return NOMBRES_BEBIDAS_MOZO.has(nombre); }
   // Postres y cafés/tés tampoco los prepara la cocina: el mozo los va a
   // buscar a la barra/pastelería igual que las bebidas.
   const NOMBRES_POSTRES_CAFE_MOZO = new Set([
-    "Flan de leche condensada", "Manzanas al ron", "Torta helada Carbonada", "Cheesecake de maracuyá",
-    "Café expreso", "Café doble", "Cortado", "Café con leche", "Capuchino",
-    "Té Twinings", "Té negro", "Té verde", "Manzanilla", "Menta", "Boldo"
+    "Flan c/dulce", "Brownie con helado", "Parfait de almendras", "Cheesecake",
+    "Lemon pie", "Helado artesanal", "Volcán de chocolate", "Café"
   ]);
   // Por ahora el menú no tiene categoría de entradas; cuando se agreguen,
   // sumar acá sus nombres exactos (mismo criterio que las bebidas).
