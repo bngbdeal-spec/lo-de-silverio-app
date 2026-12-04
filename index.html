@@ -285,6 +285,12 @@
   .selector-cantidad .etiqueta { font-size: 13px; color: var(--text-dim); }
 
   textarea.comentario-input { width: 100%; min-height: 60px; padding: 10px; border-radius: 10px; border: 1px solid var(--accent-dark); background: var(--card); color: var(--text); font-size: 14px; font-family: inherit; resize: vertical; }
+  .input-monto-wrap { display: flex; align-items: center; margin-top: 10px; border-radius: 12px; border: 1.5px solid var(--accent-dark); background: var(--bg); overflow: hidden; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+  .input-monto-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(169,118,63,0.25); }
+  .input-monto-wrap .input-monto-signo { padding: 0 2px 0 14px; font-size: 16px; font-weight: 700; color: var(--accent-dark); }
+  .input-monto-wrap input.input-monto { flex: 1; width: 100%; min-width: 0; padding: 12px 14px 12px 4px; border: none; background: transparent; color: var(--text); font-size: 15px; font-weight: 600; font-family: inherit; outline: none; }
+  .input-monto-wrap input.input-monto::placeholder { color: var(--text-dim); font-weight: 400; }
+  .input-monto-wrap input.input-monto::-webkit-outer-spin-button, .input-monto-wrap input.input-monto::-webkit-inner-spin-button { margin: 0; }
 
   .resumen-box { background: var(--card); border-radius: 10px; padding: 12px; font-size: 14px; margin-bottom: 14px; }
   .resumen-box .line { display: flex; justify-content: space-between; margin-bottom: 4px; color: var(--text-dim); }
@@ -414,7 +420,7 @@
 </div>
 
 <div class="mozo-banner" id="mozoBanner">
-  <span class="txt">Avisaste al mozo 🔔</span>
+  <span class="txt" id="mozoBannerTxt">Avisaste al mozo 🔔</span>
   <button onclick="confirmarMozoLlego()">Ya llegó</button>
 </div>
 
@@ -476,6 +482,7 @@
   <div class="modal">
     <div id="pasoMetodo">
       <h2>¿Cómo vas a pagar?</h2>
+      <div class="sub">💵 Efectivo: 10% más barato · 💳 Tarjeta: sin descuento (sale más caro)</div>
       <div class="opciones-grid">
         <button class="opcion-chip" data-metodo="efectivo">💵 Efectivo<br/><span class="monto-metodo" id="montoEfectivoChip"></span></button>
         <button class="opcion-chip" data-metodo="tarjeta">💳 Tarjeta<br/><span class="monto-metodo" id="montoTarjetaChip"></span></button>
@@ -491,7 +498,10 @@
         <button class="opcion-chip" data-propina="10">10%</button>
         <button class="opcion-chip" data-propina="monto">Ingresar monto</button>
       </div>
-      <input type="number" inputmode="numeric" class="comentario-input hidden-step" id="montoPropinaInput" placeholder="Monto de propina ($)" style="margin-top:10px;" />
+      <div class="input-monto-wrap hidden-step" id="montoPropinaWrap">
+        <span class="input-monto-signo">$</span>
+        <input type="number" inputmode="numeric" class="input-monto" id="montoPropinaInput" placeholder="Monto de propina" />
+      </div>
       <div class="resumen-box" id="resumenCuenta" style="margin-top:14px;"></div>
       <div class="modal-btns">
         <button class="btn-cancelar" onclick="cerrarModalCuenta()">Cancelar</button>
@@ -1415,18 +1425,31 @@
   // pendiente para esta mesa y hace desaparecer el cartel solo, del lado del
   // cliente, sin que haga falta recargar la página.
   const mozoQuery = query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "mozo"));
+  let mozoYaAvisadoEnCamino = false;
   onSnapshot(mozoQuery, (snapshot) => {
     let pendiente = null;
+    let enCamino = false;
     snapshot.forEach((docSnap) => {
       const data = docSnap.data();
       if (data.estado === "nuevo") pendiente = docSnap.id;
+      if (data.estado === "en_camino") { pendiente = docSnap.id; enCamino = true; }
     });
+    const banner = document.getElementById("mozoBanner");
+    const bannerTxt = document.getElementById("mozoBannerTxt");
     if (pendiente) {
       mozoEventoId = pendiente;
-      document.getElementById("mozoBanner").classList.add("show");
+      banner.classList.add("show");
+      if (enCamino) {
+        bannerTxt.textContent = "El mozo ya va para tu mesa 🚶";
+        if (!mozoYaAvisadoEnCamino) { showToast("¡El mozo ya viene para la mesa! 🚶"); mozoYaAvisadoEnCamino = true; }
+      } else {
+        bannerTxt.textContent = "Avisaste al mozo 🔔";
+        mozoYaAvisadoEnCamino = false;
+      }
     } else {
       mozoEventoId = null;
-      document.getElementById("mozoBanner").classList.remove("show");
+      banner.classList.remove("show");
+      mozoYaAvisadoEnCamino = false;
     }
   });
 
@@ -1443,7 +1466,7 @@
     document.querySelectorAll('[data-metodo]').forEach(b => b.classList.remove('selected'));
     document.querySelectorAll('[data-propina]').forEach(b => b.classList.remove('selected'));
     document.getElementById("montoPropinaInput").value = "";
-    document.getElementById("montoPropinaInput").classList.add("hidden-step");
+    document.getElementById("montoPropinaWrap").classList.add("hidden-step");
     document.getElementById("pasoMetodo").classList.remove("hidden-step");
     document.getElementById("pasoPropina").classList.add("hidden-step");
     // Vista previa de lo que pagaría con cada método (sin propina todavía, eso se elige en el paso siguiente)
@@ -1470,19 +1493,23 @@
   // después, si paga en efectivo, ese 10% se calcula sobre lo que ya quedó
   // con el descuento de puntos aplicado.
   function calcularTotalesCuenta() {
+    // Los descuentos (puntos y efectivo) se calculan SOLO sobre el consumo
+    // (comida/bebida), nunca sobre la propina: la propina se suma entera al
+    // final, sin descuento.
     const propina = calcularPropina();
-    let totalACobrar = totalConsumidoAcumulado + propina;
+    let baseConsumo = totalConsumidoAcumulado;
     let descPuntos = 0, descEfectivo = 0;
     if (puntosCanjeadosEnEstaVisita) {
-      const antes = totalACobrar;
-      totalACobrar = Math.max(0, Math.round(totalACobrar * (1 - PUNTOS_DESCUENTO_CANJE)));
-      descPuntos = antes - totalACobrar;
+      const antes = baseConsumo;
+      baseConsumo = Math.max(0, Math.round(baseConsumo * (1 - PUNTOS_DESCUENTO_CANJE)));
+      descPuntos = antes - baseConsumo;
     }
     if (metodoPagoElegido === "efectivo") {
-      const antes = totalACobrar;
-      totalACobrar = Math.max(0, Math.round(totalACobrar * (1 - DESCUENTO_EFECTIVO)));
-      descEfectivo = antes - totalACobrar;
+      const antes = baseConsumo;
+      baseConsumo = Math.max(0, Math.round(baseConsumo * (1 - DESCUENTO_EFECTIVO)));
+      descEfectivo = antes - baseConsumo;
     }
+    const totalACobrar = baseConsumo + propina;
     return { propina, descPuntos, descEfectivo, totalACobrar };
   }
   function actualizarResumenCuenta() {
@@ -1509,9 +1536,10 @@
       propinaTipoElegido = btn.dataset.propina;
       document.querySelectorAll('[data-propina]').forEach(b => b.classList.remove('selected'));
       btn.classList.add('selected');
+      const montoWrap = document.getElementById("montoPropinaWrap");
       const montoInput = document.getElementById("montoPropinaInput");
-      if (propinaTipoElegido === "monto") { montoInput.classList.remove("hidden-step"); montoInput.focus(); }
-      else montoInput.classList.add("hidden-step");
+      if (propinaTipoElegido === "monto") { montoWrap.classList.remove("hidden-step"); montoInput.focus(); }
+      else montoWrap.classList.add("hidden-step");
       actualizarResumenCuenta();
     });
   });
@@ -1737,6 +1765,13 @@
         sub.textContent = `Llevás ${puntos.toLocaleString("es-UY")} puntos acumulados. Te faltan ${faltan.toLocaleString("es-UY")} para poder canjear un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
       }
       document.getElementById("avisoDescuentoFuturo").classList.add("show");
+      // A los 10 segundos de ver sus puntos, se le cierra la sesión sola
+      // (la visita ya terminó), para dejar la mesa lista para el próximo
+      // cliente sin que tenga que tocar nada.
+      setTimeout(() => {
+        document.getElementById("avisoDescuentoFuturo").classList.remove("show");
+        ejecutarCierreSesionCliente();
+      }, 10000);
     }
   }
   window.omitirRegistro = function () {

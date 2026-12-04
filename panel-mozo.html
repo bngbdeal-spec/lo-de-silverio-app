@@ -422,6 +422,8 @@
     }
     if (eventos.some(e => e.tipo === "mozo" && e.estado === "nuevo")) {
       motivos.push({ color: "azul", texto: "Llama al mozo" });
+    } else if (eventos.some(e => e.tipo === "mozo" && e.estado === "en_camino")) {
+      motivos.push({ color: "azul", texto: "Mozo en camino" });
     }
     // Mientras el pedido siga en la cocina (recién llegó o ya se está
     // preparando) la mesa sigue en amarillo — antes esto se cortaba apenas
@@ -1078,6 +1080,7 @@
   function etiquetaTipo(ev) {
     if (ev.tipo === "pedido" && ev.estado === "listo") return { texto: "Pedido listo para entregar", clase: "pedido-listo" };
     if (ev.tipo === "pedido") return { texto: "Pedido", clase: "pedido-nuevo" };
+    if (ev.tipo === "mozo" && ev.estado === "en_camino") return { texto: "Mozo en camino", clase: "mozo" };
     if (ev.tipo === "mozo") return { texto: "Llamado al mozo", clase: "mozo" };
     if (ev.tipo === "cuenta") return { texto: "Pide la cuenta", clase: "cuenta" };
     return { texto: ev.tipo, clase: "" };
@@ -1253,6 +1256,8 @@
         filaExtraClase = " clickable-row";
         filaDataAttrs = ` data-id="${ev.id}" data-col="${ev._col || 'eventos'}" data-accion="resuelto"`;
         botonesHtml = `<button class="btn-pedido-atendido" type="button">Pedido atendido</button>`;
+      } else if (ev.tipo === "mozo" && ev.estado === "nuevo") {
+        botonesHtml = `<div class="btns"><button class="btn-atendido" data-id="${ev.id}" data-col="${ev._col || 'eventos'}" data-accion="en_camino">Voy para allá</button></div>`;
       } else {
         botonesHtml = `<div class="btns"><button class="btn-atendido" data-id="${ev.id}" data-col="${ev._col || 'eventos'}" data-accion="resuelto">Marcar atendido</button></div>`;
       }
@@ -1335,6 +1340,13 @@
               renderModalContenido(mesa);
               return;
             }
+          }
+          if (accion === "en_camino") {
+            // Solo avisa al cliente que el mozo ya va para la mesa; el
+            // llamado sigue abierto hasta que se marque "Marcar atendido".
+            await updateDoc(doc(db, col, id), { estado: "en_camino" });
+            renderModalContenido(mesa);
+            return;
           }
           const nuevoEstado = accion === "entregado" ? "entregado" : "resuelto";
           const payload = { estado: nuevoEstado };
