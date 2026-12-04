@@ -466,7 +466,7 @@
     <div class="resumen-box" id="resumenCarritoTotal"></div>
     <div class="modal-btns">
       <button class="btn-cancelar" onclick="cerrarRevisionCarrito()">Seguir pidiendo</button>
-      <button class="btn-confirmar" onclick="enviarPedido()">Enviar a la cocina</button>
+      <button class="btn-confirmar" onclick="enviarPedido()">Enviar el pedido</button>
     </div>
   </div>
 </div>
@@ -1390,7 +1390,7 @@
       for (const id of Object.keys(carritoSimple)) delete carritoSimple[id];
       carritoComplejo = [];
       render(); actualizarCartBar(); cerrarRevisionCarrito();
-      showToast("Pedido enviado a la cocina ✓");
+      showToast("Pedido enviado ✓");
       registrarPedidoEnBarra(docRef.id);
     } catch (e) { showToast("Error al enviar. Probá de nuevo.", true); console.error(e); }
   };
