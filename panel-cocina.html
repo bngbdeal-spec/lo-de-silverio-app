@@ -201,9 +201,10 @@
   /* Ticket imprimible: oculto en pantalla, es lo único que se ve al imprimir */
   .ticket-imprimible { display: none; }
   @media print {
-    body * { visibility: hidden; }
-    #ticketImprimible, #ticketImprimible * { visibility: visible; }
-    #ticketImprimible { display: block !important; position: fixed; top: 0; left: 0; width: 100%; }
+    /* display:none (no visibility:hidden) para que el resto de la página no
+       siga ocupando espacio invisible y genere una segunda hoja en blanco */
+    body > *:not(#ticketImprimible) { display: none !important; }
+    #ticketImprimible { display: block !important; width: 100%; }
     body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
     @page { size: 80mm auto; margin: 2mm; }
   }
