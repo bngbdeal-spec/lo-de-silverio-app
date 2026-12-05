@@ -237,6 +237,8 @@
   .modal::-webkit-scrollbar-thumb:hover { background: var(--accent-dark); }
   .modal h2 { font-size: 17px; margin-bottom: 4px; }
   .modal .sub { font-size: 12px; color: var(--text-dim); margin-bottom: 12px; }
+  .sub-metodos div { margin-bottom: 3px; }
+  .sub-metodos div:last-child { margin-bottom: 0; }
 
   .seccion-modal { margin-bottom: 16px; }
   .seccion-modal .titulo-seccion { font-size: 13px; font-weight: 700; margin-bottom: 8px; color: var(--text-dim); }
@@ -486,7 +488,10 @@
   <div class="modal">
     <div id="pasoMetodo">
       <h2>¿Cómo vas a pagar?</h2>
-      <div class="sub">💵 Efectivo: 10% más barato · 💳 Tarjeta: sin descuento (sale más caro)</div>
+      <div class="sub sub-metodos">
+        <div>💵 Efectivo: 10% más barato</div>
+        <div>💳 Tarjeta: sin descuento (sale más caro)</div>
+      </div>
       <div class="puntos-pago-box hidden-step" id="puntosPagoBox">
         <div class="puntos-pago-txt" id="puntosPagoTxt"></div>
         <button class="btn-aplicar-puntos hidden-step" id="btnAplicarPuntosPago" onclick="canjearPuntos()">🎁 Aplicar descuento de puntos (10%)</button>
