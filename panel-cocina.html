@@ -196,6 +196,26 @@
   .btns button { flex: 1; padding: 12px; border-radius: 10px; border: none; font-size: 14px; font-weight: 700; }
   .btn-iniciar { background: var(--accent); color: var(--text); }
   .btn-listo { background: var(--green); color: var(--text); }
+  .btn-imprimir { flex: 0 0 auto !important; background: transparent; border: 2px solid var(--text-dim) !important; color: var(--text); font-size: 18px !important; padding: 0 14px !important; }
+
+  /* Ticket imprimible: oculto en pantalla, es lo único que se ve al imprimir */
+  .ticket-imprimible { display: none; }
+  @media print {
+    body * { visibility: hidden; }
+    #ticketImprimible, #ticketImprimible * { visibility: visible; }
+    #ticketImprimible { display: block !important; position: fixed; top: 0; left: 0; width: 100%; }
+    body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+    @page { size: 80mm auto; margin: 2mm; }
+  }
+  .ticket-imprimible { font-family: "Courier New", monospace; font-size: 13px; color: #000; padding: 4px 6px; }
+  .ticket-imprimible .t-center { text-align: center; }
+  .ticket-imprimible .t-titulo { font-size: 17px; font-weight: 700; }
+  .ticket-imprimible .t-sub { font-size: 12px; }
+  .ticket-imprimible hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
+  .ticket-imprimible .t-item { margin-bottom: 6px; }
+  .ticket-imprimible .t-cant { font-weight: 700; }
+  .ticket-imprimible .t-detalle { font-size: 11.5px; padding-left: 12px; }
+  .ticket-imprimible .t-apuro { font-weight: 700; text-align: center; }
 
   .vacio { text-align: center; color: var(--text-dim); margin-top: 40px; font-size: 14px; }
   .demo-banner {
@@ -657,6 +677,11 @@
       .filter(({ itemsCocina }) => itemsCocina.length > 0)
       .sort((a, b) => (a.ev.creado?.seconds || 0) - (b.ev.creado?.seconds || 0));
 
+    // Para poder armar el ticket al tocar "Imprimir" sin tener que volver a
+    // calcular qué items le tocan a cocina.
+    const mapaParaImprimir = {};
+    pendientes.forEach(({ ev, itemsCocina }) => { mapaParaImprimir[ev.id] = { ev, itemsCocina }; });
+
     if (pendientes.length === 0) {
       listaEl.innerHTML = `<div class="vacio">No hay pedidos pendientes 👍</div>`;
       handleDerEl.classList.remove("visible");
@@ -672,12 +697,13 @@
         return `<div class="plato-item"><div class="item-line"><span>${it.cantidad}x ${it.nombre}</span></div>${detalleHtml}</div>`;
       }).join("");
 
-      let botonHtml = "";
+      let botonAccionHtml = "";
       if (ev.estado === "nuevo") {
-        botonHtml = `<div class="btns"><button class="btn-iniciar" data-id="${ev.id}" data-col="${ev._col}" data-accion="iniciar">Iniciar en cocina (M ${ev.mesa})</button></div>`;
+        botonAccionHtml = `<button class="btn-iniciar" data-id="${ev.id}" data-col="${ev._col}" data-accion="iniciar">Iniciar en cocina (M ${ev.mesa})</button>`;
       } else if (ev.estado === "en_cocina") {
-        botonHtml = `<div class="btns"><button class="btn-listo" data-id="${ev.id}" data-col="${ev._col}" data-accion="listo">Pedido listo (M ${ev.mesa})</button></div>`;
+        botonAccionHtml = `<button class="btn-listo" data-id="${ev.id}" data-col="${ev._col}" data-accion="listo">Pedido listo (M ${ev.mesa})</button>`;
       }
+      const botonHtml = `<div class="btns"><button class="btn-imprimir" data-id-print="${ev.id}" type="button" title="Imprimir ticket">🖨️</button>${botonAccionHtml}</div>`;
 
       const estadoTexto = ev.estado === "nuevo" ? "Nuevo" : "En preparación";
 
@@ -744,6 +770,38 @@
         }
       });
     });
+
+    listaEl.querySelectorAll("[data-id-print]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const entrada = mapaParaImprimir[btn.dataset.idPrint];
+        if (entrada) imprimirTicketCocina(entrada.ev, entrada.itemsCocina);
+      });
+    });
+  }
+
+  // Arma el ticket (mesa, hora, items con su detalle) en el área oculta
+  // pensada para imprimirse, y abre el diálogo de impresión del navegador.
+  // Funciona con cualquier impresora instalada en esa computadora, incluida
+  // una impresora térmica de tickets de 80mm.
+  function imprimirTicketCocina(ev, itemsCocina) {
+    const ahora = new Date();
+    const fechaHora = ahora.toLocaleString("es-UY", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const itemsHtml = itemsCocina.map(it => {
+      const detalleHtml = it.detalle ? `<div class="t-detalle">${it.detalle}</div>` : "";
+      return `<div class="t-item"><span class="t-cant">${it.cantidad}x</span> ${it.nombre}${detalleHtml}</div>`;
+    }).join("");
+    document.getElementById("ticketImprimible").innerHTML = `
+      <div class="t-center t-titulo">Lo de Silverio</div>
+      <div class="t-center t-sub">COCINA</div>
+      <hr>
+      <div><strong>Mesa ${ev.mesa}</strong></div>
+      <div class="t-sub">${fechaHora}</div>
+      ${ev.apurado ? `<div class="t-apuro">⚡ APURAR</div>` : ""}
+      <hr>
+      ${itemsHtml}
+      <hr>
+    `;
+    window.print();
   }
 
   // Refresca solo los cronómetros cada segundo, sin rehacer toda la lista (más fluido)
@@ -798,6 +856,8 @@
     actualizarCartelDemo();
   });
 </script>
+
+<div class="ticket-imprimible" id="ticketImprimible"></div>
 
 </body>
 </html>
