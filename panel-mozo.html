@@ -278,6 +278,42 @@
     border: none; background: var(--green); color: #fff; cursor: pointer; transition: transform 0.08s ease;
   }
   .btn-confirmar-agregar:active { transform: scale(0.95); }
+  .btn-confirmar-agregar:disabled { opacity: 0.45; cursor: default; }
+  .hidden-step { display: none !important; }
+
+  /* Paso de opciones (guarnición / punto de cocción) al agregar un plato que
+     las tiene, igual que en la app del cliente pero simplificado. */
+  .opciones-mozo-titulo { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+  .seccion-opciones-mozo { margin-bottom: 14px; }
+  .seccion-opciones-mozo .titulo-opcion-mozo {
+    font-size: 12px; font-weight: 700; color: var(--text-dim); text-transform: uppercase;
+    letter-spacing: 0.3px; margin-bottom: 6px;
+  }
+  .seccion-opciones-mozo .titulo-opcion-mozo.obligatorio { color: var(--rojo); }
+  .fila-opcion-mozo {
+    display: flex; align-items: center; gap: 10px; padding: 8px 4px; cursor: pointer; font-size: 13.5px;
+  }
+  .fila-opcion-mozo:active { transform: scale(0.98); }
+  .fila-opcion-mozo .cuadradito-opcion-mozo {
+    width: 18px; height: 18px; flex: none; border-radius: 5px; border: 2px solid var(--accent);
+    display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--accent);
+  }
+  .fila-opcion-mozo.selected .cuadradito-opcion-mozo { background: var(--accent); color: #fff; }
+  .chips-opciones-mozo { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip-opcion-mozo {
+    padding: 9px 14px; border-radius: 10px; border: 1px solid var(--text-dim); background: transparent;
+    color: var(--text); font-size: 13.5px; cursor: pointer;
+  }
+  .chip-opcion-mozo.selected { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 700; }
+  .chip-opcion-mozo:active { transform: scale(0.95); }
+  .toggle-extra-mozo {
+    width: 100%; text-align: left; background: none; border: none; color: var(--accent);
+    font-size: 13px; font-weight: 700; padding: 6px 4px; cursor: pointer;
+  }
+  .aviso-obligatorio-mozo {
+    display: none; font-size: 12px; color: var(--rojo); font-weight: 700; margin-top: 4px;
+  }
+  .aviso-obligatorio-mozo.show { display: block; }
 
   /* Ticket imprimible: oculto en pantalla, es lo único que se ve al imprimir */
   .ticket-imprimible { display: none; }
@@ -416,8 +452,21 @@
   <div class="modal">
     <h2>Agregar al pedido — Mesa <span id="agregarPedidoMesaNum"></span></h2>
     <div class="motivo">Buscá lo que te pidió el cliente directamente (sin pasar por su app) y agregalo a su pedido.</div>
-    <input type="text" id="buscarItemMozo" class="input-buscar-mozo" placeholder="Buscar en el menú... (ej: cerveza)" oninput="buscarItemsMozo()" />
-    <div id="resultadosBusquedaMozo" class="resultados-busqueda-mozo"></div>
+
+    <div id="pasoBusquedaMozo">
+      <input type="text" id="buscarItemMozo" class="input-buscar-mozo" placeholder="Buscar en el menú... (ej: cerveza)" oninput="buscarItemsMozo()" />
+      <div id="resultadosBusquedaMozo" class="resultados-busqueda-mozo"></div>
+    </div>
+
+    <div id="pasoOpcionesMozo" class="hidden-step">
+      <div class="opciones-mozo-titulo" id="opcionesMozoNombre"></div>
+      <div id="opcionesMozoContenido"></div>
+      <div class="modal-btns-mozo" style="margin-top:4px;margin-bottom:14px;">
+        <button class="close-btn" type="button" onclick="cancelarOpcionesMozo()">← Volver a buscar</button>
+        <button class="btn-confirmar-agregar" type="button" id="btnConfirmarOpcionesMozo" onclick="confirmarOpcionesMozo()">Agregar</button>
+      </div>
+    </div>
+
     <div id="carritoMozo" class="carrito-mozo"></div>
     <div class="modal-btns-mozo">
       <button class="close-btn" onclick="cerrarAgregarPedido()">Cancelar</button>
@@ -914,17 +963,17 @@
     { id: "ent4", nombre: "Chinchulines", precio: 320 },
     { id: "ent5", nombre: "Mollejas", precio: 420 },
     { id: "ent6", nombre: "Panera — pan ciabatta", precio: 120 },
-    { id: "par1", nombre: "Asado", precio: 895 },
-    { id: "par2", nombre: "Bife ancho", precio: 940 },
-    { id: "par3", nombre: "Bife angosto (feed lot)", precio: 920 },
-    { id: "par4", nombre: "Pulpón de vacío (feed lot)", precio: 890 },
-    { id: "par5", nombre: "Entraña fina", precio: 890 },
-    { id: "par6", nombre: "Muslo deshuesado", precio: 650 },
+    { id: "par1", nombre: "Asado", precio: 895, guarnicionOpcional: true, puntoCoccion: true },
+    { id: "par2", nombre: "Bife ancho", precio: 940, guarnicionOpcional: true, puntoCoccion: true },
+    { id: "par3", nombre: "Bife angosto (feed lot)", precio: 920, puntoCoccion: true },
+    { id: "par4", nombre: "Pulpón de vacío (feed lot)", precio: 890, guarnicionOpcional: true, puntoCoccion: true },
+    { id: "par5", nombre: "Entraña fina", precio: 890, guarnicionOpcional: true, puntoCoccion: true },
+    { id: "par6", nombre: "Muslo deshuesado", precio: 650, guarnicionOpcional: true, puntoCoccion: true },
     { id: "par7", nombre: "Chorizo", precio: 230 },
     { id: "par8", nombre: "Morcilla", precio: 230 },
     { id: "par9", nombre: "Provolone", precio: 350 },
-    { id: "par10", nombre: "Bondiola de cerdo", precio: 620 },
-    { id: "par11", nombre: "Matambrito de cerdo", precio: 780 },
+    { id: "par10", nombre: "Bondiola de cerdo", precio: 620, guarnicionOpcional: true, puntoCoccion: true },
+    { id: "par11", nombre: "Matambrito de cerdo", precio: 780, guarnicionOpcional: true, puntoCoccion: true },
     { id: "coc1", nombre: "Raviolones de calabaza y nuez", precio: 660 },
     { id: "coc2", nombre: "Raviolones de espinaca y ricota", precio: 630 },
     { id: "coc3", nombre: "Sorrentinos de jamón y queso", precio: 630 },
@@ -943,9 +992,9 @@
     { id: "inf1", nombre: "Suprema de pollo con papas noisette", precio: 400 },
     { id: "inf2", nombre: "Churrasco de bife ancho con papas fritas", precio: 400 },
     { id: "inf3", nombre: "Tallarines con salsa", precio: 400 },
-    { id: "veg1", nombre: "Milanesas veganas (x2)", precio: 580 },
+    { id: "veg1", nombre: "Milanesas veganas (x2)", precio: 580, guarnicionOpcional: true },
     { id: "veg2", nombre: "Arrolladitos primavera (x9)", precio: 290 },
-    { id: "veg3", nombre: "Hamburguesa vegana", precio: 560 },
+    { id: "veg3", nombre: "Hamburguesa vegana", precio: 560, guarnicionOpcional: true },
     { id: "sg1", nombre: "Ravioles de verdura", precio: 660 },
     { id: "vin1", nombre: "Tempranillo - Merlot (De la Colonia)", precio: 490, esBebida: true },
     { id: "vin2", nombre: "Riesling - Viognier (De la Colonia)", precio: 490, esBebida: true },
@@ -1017,8 +1066,15 @@
   function normalizarTextoMozo(s) {
     return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   }
+  // Guarnición y punto de cocción, mismo criterio y mismos precios que en la
+  // app del cliente, para los platos que los tienen (ej: Asado).
+  const GUARNICIONES_MOZO = ["Papas fritas", "Ensalada de la huerta", "Puré de papas y quesos de la colonia", "Cremoso de brócoli", "Verduras grilladas"];
+  const PUNTOS_COCCION_MOZO = ["Jugoso", "A punto", "Bien cocido"];
+  const PRECIO_GUARNICION_MOZO = 160;
+  function tieneOpcionesMozo(item) { return !!(item.guarnicionOpcional || item.puntoCoccion); }
+
   let mesaAgregarPedido = null;
-  let carritoAgregarMozo = {}; // { itemId: { item, cantidad } }
+  let carritoAgregarMozo = {}; // { key: { item, detalle, precioUnitario, cantidad } }
   window.abrirAgregarPedido = function () {
     const mesa = modalMesaActual;
     if (!mesa) return;
@@ -1027,6 +1083,8 @@
     document.getElementById("agregarPedidoMesaNum").textContent = mesa;
     document.getElementById("buscarItemMozo").value = "";
     document.getElementById("resultadosBusquedaMozo").innerHTML = "";
+    document.getElementById("pasoOpcionesMozo").classList.add("hidden-step");
+    document.getElementById("pasoBusquedaMozo").classList.remove("hidden-step");
     renderCarritoMozo();
     document.getElementById("agregarPedidoOverlay").classList.add("show");
     setTimeout(() => document.getElementById("buscarItemMozo").focus(), 150);
@@ -1050,20 +1108,118 @@
       `<div class="resultado-item-mozo"><span>${it.nombre} — $${it.precio}</span><button type="button" data-add-id="${it.id}">+ Agregar</button></div>`
     ).join("");
     cont.querySelectorAll("[data-add-id]").forEach(btn => {
-      btn.addEventListener("click", () => agregarItemACarritoMozo(btn.dataset.addId));
+      btn.addEventListener("click", () => {
+        const item = MENU_MOZO.find(i => i.id === btn.dataset.addId);
+        if (!item) return;
+        // Si el plato tiene guarnición y/o punto de cocción (ej: Asado), antes
+        // de agregarlo hay que preguntarle eso al mozo, igual que le pasaría
+        // al cliente en su propia app.
+        if (tieneOpcionesMozo(item)) abrirOpcionesItemMozo(item);
+        else agregarLineaACarritoMozo(item, "", item.precio);
+      });
     });
   };
-  function agregarItemACarritoMozo(id) {
-    const item = MENU_MOZO.find(it => it.id === id);
-    if (!item) return;
-    if (!carritoAgregarMozo[id]) carritoAgregarMozo[id] = { item, cantidad: 0 };
-    carritoAgregarMozo[id].cantidad += 1;
+
+  // ---------- Paso de opciones (guarnición / punto de cocción) ----------
+  let opcionesMozoItem = null;
+  let opcionesMozoEstado = {};
+  function abrirOpcionesItemMozo(item) {
+    opcionesMozoItem = item;
+    opcionesMozoEstado = { guarnicion: "sin", guarnicionExtra: null, guarnicionExtraAbierta: false, puntoCoccion: null };
+    document.getElementById("opcionesMozoNombre").textContent = item.nombre;
+    renderOpcionesMozo();
+    document.getElementById("pasoBusquedaMozo").classList.add("hidden-step");
+    document.getElementById("pasoOpcionesMozo").classList.remove("hidden-step");
+  }
+  window.cancelarOpcionesMozo = function () {
+    document.getElementById("pasoOpcionesMozo").classList.add("hidden-step");
+    document.getElementById("pasoBusquedaMozo").classList.remove("hidden-step");
+  };
+  function filaOpcionMozo(valor, label, seleccionado, dataAttrs) {
+    return `<div class="fila-opcion-mozo ${seleccionado ? 'selected' : ''}" ${dataAttrs}>
+      <div class="cuadradito-opcion-mozo">${seleccionado ? "✓" : ""}</div>
+      <div>${label}</div>
+    </div>`;
+  }
+  function renderOpcionesMozo() {
+    const item = opcionesMozoItem;
+    let html = "";
+    if (item.guarnicionOpcional) {
+      html += `<div class="seccion-opciones-mozo"><div class="titulo-opcion-mozo">Guarnición</div>`;
+      html += filaOpcionMozo("sin", "Sin guarnición", opcionesMozoEstado.guarnicion === "sin", `data-tipo="guarnicion" data-valor="sin"`);
+      GUARNICIONES_MOZO.forEach(g => {
+        html += filaOpcionMozo(g, `${g} (+$${PRECIO_GUARNICION_MOZO})`, opcionesMozoEstado.guarnicion === g, `data-tipo="guarnicion" data-valor="${g}"`);
+      });
+      if (opcionesMozoEstado.guarnicion && opcionesMozoEstado.guarnicion !== "sin") {
+        const abierto = opcionesMozoEstado.guarnicionExtraAbierta;
+        html += `<button type="button" class="toggle-extra-mozo" data-tipo="abrir-extra">${abierto ? "− Ocultar" : "+"} guarnición extra (opcional)</button>`;
+        if (abierto) {
+          html += `<div class="titulo-opcion-mozo" style="margin-top:6px;">Guarnición extra</div>`;
+          GUARNICIONES_MOZO.forEach(g => {
+            html += filaOpcionMozo(g, `${g} (+$${PRECIO_GUARNICION_MOZO})`, opcionesMozoEstado.guarnicionExtra === g, `data-tipo="guarnicion-extra" data-valor="${g}"`);
+          });
+        }
+      }
+      html += `</div>`;
+    }
+    if (item.puntoCoccion) {
+      html += `<div class="seccion-opciones-mozo"><div class="titulo-opcion-mozo obligatorio">Punto de cocción (obligatorio)</div><div class="chips-opciones-mozo">`;
+      PUNTOS_COCCION_MOZO.forEach(p => {
+        html += `<button type="button" class="chip-opcion-mozo ${opcionesMozoEstado.puntoCoccion === p ? 'selected' : ''}" data-tipo="coccion" data-valor="${p}">${p}</button>`;
+      });
+      html += `</div><div class="aviso-obligatorio-mozo" id="avisoCoccionMozo">Elegí un punto de cocción para continuar.</div></div>`;
+    }
+    document.getElementById("opcionesMozoContenido").innerHTML = html;
+    document.getElementById("opcionesMozoContenido").querySelectorAll("[data-tipo]").forEach(el => {
+      el.addEventListener("click", () => {
+        const tipo = el.dataset.tipo;
+        if (tipo === "guarnicion") { opcionesMozoEstado.guarnicion = el.dataset.valor; opcionesMozoEstado.guarnicionExtra = null; opcionesMozoEstado.guarnicionExtraAbierta = false; }
+        else if (tipo === "guarnicion-extra") opcionesMozoEstado.guarnicionExtra = (opcionesMozoEstado.guarnicionExtra === el.dataset.valor) ? null : el.dataset.valor;
+        else if (tipo === "abrir-extra") opcionesMozoEstado.guarnicionExtraAbierta = !opcionesMozoEstado.guarnicionExtraAbierta;
+        else if (tipo === "coccion") { opcionesMozoEstado.puntoCoccion = el.dataset.valor; document.getElementById("avisoCoccionMozo")?.classList.remove("show"); }
+        renderOpcionesMozo();
+      });
+    });
+  }
+  function construirDetalleMozo(item, estado) {
+    const partes = [];
+    if (item.guarnicionOpcional) {
+      if (estado.guarnicion && estado.guarnicion !== "sin") partes.push(`con ${estado.guarnicion}`);
+      else partes.push("sin guarnición");
+      if (estado.guarnicionExtra) partes.push(`+ extra: ${estado.guarnicionExtra}`);
+    }
+    if (item.puntoCoccion && estado.puntoCoccion) partes.push(estado.puntoCoccion);
+    return partes.join(", ");
+  }
+  window.confirmarOpcionesMozo = function () {
+    const item = opcionesMozoItem;
+    if (item.puntoCoccion && !opcionesMozoEstado.puntoCoccion) {
+      document.getElementById("avisoCoccionMozo")?.classList.add("show");
+      return;
+    }
+    let precio = item.precio;
+    if (opcionesMozoEstado.guarnicion && opcionesMozoEstado.guarnicion !== "sin") precio += PRECIO_GUARNICION_MOZO;
+    if (opcionesMozoEstado.guarnicionExtra) precio += PRECIO_GUARNICION_MOZO;
+    const detalle = construirDetalleMozo(item, opcionesMozoEstado);
+    agregarLineaACarritoMozo(item, detalle, precio);
+    document.getElementById("pasoOpcionesMozo").classList.add("hidden-step");
+    document.getElementById("pasoBusquedaMozo").classList.remove("hidden-step");
+  };
+
+  // ---------- Carrito a agregar ----------
+  // Cada combinación distinta de plato + opciones es su propia línea (igual
+  // que en la app del cliente): así "Asado jugoso" y "Asado bien cocido" no
+  // se mezclan en una sola cantidad.
+  function agregarLineaACarritoMozo(item, detalle, precioUnitario) {
+    const key = detalle ? `${item.id}::${detalle}` : item.id;
+    if (!carritoAgregarMozo[key]) carritoAgregarMozo[key] = { item, detalle, precioUnitario, cantidad: 0 };
+    carritoAgregarMozo[key].cantidad += 1;
     renderCarritoMozo();
   }
-  function quitarUnoDeCarritoMozo(id) {
-    if (!carritoAgregarMozo[id]) return;
-    carritoAgregarMozo[id].cantidad -= 1;
-    if (carritoAgregarMozo[id].cantidad <= 0) delete carritoAgregarMozo[id];
+  function quitarUnoDeCarritoMozo(key) {
+    if (!carritoAgregarMozo[key]) return;
+    carritoAgregarMozo[key].cantidad -= 1;
+    if (carritoAgregarMozo[key].cantidad <= 0) delete carritoAgregarMozo[key];
     renderCarritoMozo();
   }
   function renderCarritoMozo() {
@@ -1073,18 +1229,21 @@
       cont.innerHTML = `<div class="carrito-mozo-vacio">Todavía no agregaste nada.</div>`;
       return;
     }
-    cont.innerHTML = entradas.map(([id, { item, cantidad }]) =>
+    cont.innerHTML = entradas.map(([key, { item, detalle, cantidad }]) =>
       `<div class="carrito-mozo-item">
-        <span>${item.nombre}</span>
+        <span>${item.nombre}${detalle ? ` <span style="color:var(--text-dim);">— ${detalle}</span>` : ""}</span>
         <div class="cant-controles">
-          <button type="button" data-menos-id="${id}">−</button>
+          <button type="button" data-menos-id="${key}">−</button>
           <span>${cantidad}</span>
-          <button type="button" data-mas-id="${id}">+</button>
+          <button type="button" data-mas-id="${key}">+</button>
         </div>
       </div>`
     ).join("");
     cont.querySelectorAll("[data-menos-id]").forEach(btn => btn.addEventListener("click", () => quitarUnoDeCarritoMozo(btn.dataset.menosId)));
-    cont.querySelectorAll("[data-mas-id]").forEach(btn => btn.addEventListener("click", () => agregarItemACarritoMozo(btn.dataset.masId)));
+    cont.querySelectorAll("[data-mas-id]").forEach(btn => btn.addEventListener("click", () => {
+      const entrada = carritoAgregarMozo[btn.dataset.masId];
+      if (entrada) agregarLineaACarritoMozo(entrada.item, entrada.detalle, entrada.precioUnitario);
+    }));
   }
   // Las bebidas/postres que el mozo agrega a mano se marcan para traer
   // "ahora": si el cliente se lo pidió directamente a él, saltándose la app,
@@ -1098,12 +1257,12 @@
       await mostrarAviso("Pedido vacío", "Agregá al menos un artículo antes de confirmar.");
       return;
     }
-    const items = entradas.map(({ item, cantidad }) => {
-      const it = { nombre: item.nombre, cantidad, precioUnitario: item.precio, detalle: "" };
+    const items = entradas.map(({ item, detalle, precioUnitario, cantidad }) => {
+      const it = { nombre: item.nombre, cantidad, precioUnitario, detalle: detalle || "" };
       if (item.esBebida || item.esPostre) it.momentoEntrega = "ahora";
       return it;
     });
-    const total = entradas.reduce((acc, { item, cantidad }) => acc + item.precio * cantidad, 0);
+    const total = entradas.reduce((acc, { precioUnitario, cantidad }) => acc + precioUnitario * cantidad, 0);
     try {
       await addDoc(collection(db, "eventos"), {
         tipo: "pedido", mesa: mesa, items: items, total: total, estado: "nuevo",
