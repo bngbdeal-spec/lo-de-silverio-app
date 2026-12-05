@@ -231,6 +231,13 @@
     border-color: var(--violeta); background: var(--violeta); color: #fff;
     animation: parpadeoImprimir 1.3s ease-in-out infinite;
   }
+  /* Apagado mientras el cliente no pidió la cuenta: sigue siendo tocable (si
+     el mozo lo toca, le avisamos por qué no hace nada en vez de no
+     responder), pero se ve claramente gris y sin el pulso violeta. */
+  .btn-imprimir-pedido.apagado {
+    opacity: 0.45; border-color: var(--text-dim); color: var(--text-dim);
+    animation: none;
+  }
   @keyframes parpadeoImprimir {
     0%, 100% { box-shadow: 0 0 0 0 rgba(122,91,166,0.5); }
     50% { box-shadow: 0 0 0 6px rgba(122,91,166,0); }
@@ -1564,12 +1571,18 @@
     const eventos = eventosVisitaActual(mesa).filter(e => e.estado !== "resuelto");
     const info = mesasInfo[mesa] || {};
 
-    // Si el cliente ya pidió la cuenta, es el momento de imprimir el ticket:
-    // se destaca el botón para que el mozo lo note de un vistazo.
-    const pideCuenta = eventosVisitaActual(mesa).some(e => e.tipo === "cuenta" && e.estado === "nuevo");
+    // El ticket final (con el total real a cobrar) solo tiene sentido una vez
+    // que el cliente pidió la cuenta desde su app: ahí es cuando se conoce la
+    // propina y el método de pago elegidos. Antes de eso el botón queda
+    // deshabilitado (gris) para que el mozo no lo imprima de más.
+    const pideCuenta = !!obtenerCuentaPedida(mesa);
     const btnImprimir = document.getElementById("btnImprimirPedido");
     btnImprimir.classList.toggle("destacado", pideCuenta);
-    btnImprimir.textContent = pideCuenta ? "🖨️ El cliente pidió la cuenta: imprimir ticket" : "🖨️ Imprimir pedido";
+    // No se deshabilita con el atributo "disabled" a propósito: así, si el
+    // mozo igual lo toca estando gris, el clic llega a imprimirPedidoMesa()
+    // y le puede avisar por qué no hace nada, en vez de no responder.
+    btnImprimir.classList.toggle("apagado", !pideCuenta);
+    btnImprimir.textContent = pideCuenta ? "🖨️ El cliente pidió la cuenta: imprimir ticket" : "🖨️ Imprimir pedido (esperando que pida la cuenta)";
 
     // Asignación de mozo: es obligatoria para poder gestionar la mesa (salvo
     // que se elija explícitamente "Sin mozo" como excepción).
@@ -1919,31 +1932,47 @@
     }
   };
 
+  // Devuelve el evento "cuenta" activo de la visita actual (el que crea la
+  // app del cliente al confirmar método de pago y propina), o null si
+  // todavía no pidió la cuenta. De ahí sale el total real a cobrar.
+  function obtenerCuentaPedida(mesa) {
+    return eventosVisitaActual(mesa).find(e => e.tipo === "cuenta" && e.estado === "nuevo") || null;
+  }
+
+  const NOMBRES_METODO_PAGO = { efectivo: "Efectivo", tarjeta: "Tarjeta" };
+
   // Arma, con todo lo pedido en la visita actual de la mesa (de todos los
   // pedidos, ya entregados o no), un ticket consolidado con cantidades,
-  // nombres y precios, y abre el diálogo de impresión del navegador. No
-  // incluye la propina: ese desglose queda aparte, para el cliente al
-  // pagar, no para este comprobante operativo.
+  // nombres y precios, y abre el diálogo de impresión del navegador. Solo
+  // tiene sentido imprimirlo una vez que el cliente ya pidió la cuenta desde
+  // su app (ahí se sabe la propina y el método de pago reales); antes de eso
+  // el botón que llama a esta función está gris, pero por si igual lo
+  // tocan, acá también se corta y se avisa por qué.
   window.imprimirPedidoMesa = function (mesaParam) {
     const mesa = mesaParam || modalMesaActual;
     if (!mesa) return;
+    const cuenta = obtenerCuentaPedida(mesa);
+    if (!cuenta) {
+      mostrarAviso("Todavía no pidió la cuenta", "El cliente aún no ha solicitado la cuenta desde su app. Cuando lo haga, este botón se va a destacar y vas a poder imprimir el ticket con el total real a cobrar.");
+      return;
+    }
     const itemsTotales = [];
     eventosVisitaActual(mesa).filter(e => e.tipo === "pedido").forEach(ev => {
       (ev.items || []).forEach(it => itemsTotales.push(it));
     });
     if (itemsTotales.length === 0) {
-      alert("Esta mesa todavía no tiene pedidos para imprimir.");
+      mostrarAviso("Sin pedidos", "Esta mesa todavía no tiene pedidos para imprimir.");
       return;
     }
     const ahora = new Date();
     const fechaHora = ahora.toLocaleString("es-UY", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-    let total = 0;
     const itemsHtml = itemsTotales.map(it => {
       const subtotal = (it.precioUnitario || 0) * (it.cantidad || 1);
-      total += subtotal;
       const detalleHtml = it.detalle ? `<div class="t-detalle">${it.detalle}</div>` : "";
       return `<div class="t-item"><div class="t-item-linea"><span><span class="t-cant">${it.cantidad}x</span> ${it.nombre}</span><span>$${subtotal}</span></div>${detalleHtml}</div>`;
     }).join("");
+    const propina = cuenta.propinaMonto || 0;
+    const metodoTexto = NOMBRES_METODO_PAGO[cuenta.metodoPago] || cuenta.metodoPago || "-";
     document.getElementById("ticketImprimible").innerHTML = `
       <div class="t-center t-titulo">Lo de Silverio</div>
       <div class="t-center t-sub">Mesa ${mesa}</div>
@@ -1951,7 +1980,9 @@
       <hr>
       ${itemsHtml}
       <hr>
-      <div class="t-item-linea t-total"><span>TOTAL</span><span>$${total}</span></div>
+      <div class="t-item-linea"><span>Propina</span><span>$${propina}</span></div>
+      <div class="t-item-linea t-total"><span>Total consumo + propina</span><span>$${cuenta.totalACobrar}</span></div>
+      <div class="t-sub">Método de pago: ${metodoTexto}</div>
       <hr>
       <div class="t-center t-sub">¡Gracias por tu visita!</div>
     `;
