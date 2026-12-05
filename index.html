@@ -336,6 +336,7 @@
   .aviso-full.show { display: flex; }
   .aviso-full.azul { background: linear-gradient(160deg, #1d3c5c, #0f2236); }
   .aviso-full.verde { background: linear-gradient(160deg, #1f5c2e, #0f3018); }
+  .aviso-full.violeta { background: linear-gradient(160deg, #4a3566, #241a33); }
   .aviso-full.registro-silverio { background: var(--bg); color: var(--text); overflow: hidden; }
   .registro-silverio .registro-fondo-foto {
     position: absolute; top: 0; left: 0; right: 0; height: 300px; z-index: 0;
@@ -606,6 +607,12 @@
   <div class="emoji-aviso">🍽️</div>
   <div class="titulo-aviso">Recibiste tu pedido</div>
   <div class="sub-aviso">¡Buen provecho!</div>
+</div>
+
+<div class="aviso-full violeta" id="avisoMozoAgrego">
+  <div class="emoji-aviso">🙋</div>
+  <div class="titulo-aviso">¡El mozo agregó algo a tu pedido!</div>
+  <div class="sub-aviso" id="avisoMozoAgregoTxt"></div>
 </div>
 
 <!-- Pantalla de calificación: esta sí espera a que el cliente actúe -->
@@ -1779,6 +1786,12 @@
   }
 
   const estadosConocidos = {};
+  // En el primer snapshot (recién cargada/recargada la página), Firestore
+  // entrega TODOS los pedidos existentes como si fueran "added" — así que sin
+  // esto, al recargar la página se mostraría el cartel de "el mozo agregó
+  // algo" por cada pedido viejo que ya estaba. Solo nos interesa avisar de
+  // los que se agregan mientras el cliente ya tiene la página abierta.
+  let primeraCargaPedidos = true;
   const misPedidosQuery = query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "pedido"));
   onSnapshot(misPedidosQuery, (snapshot) => {
     snapshot.forEach((docSnap) => {
@@ -1791,6 +1804,11 @@
     snapshot.docChanges().forEach((change) => {
       const id = change.doc.id;
       const data = change.doc.data();
+      if (!primeraCargaPedidos && change.type === "added" && data.agregadoPorMozo === true) {
+        const nombres = (data.items || []).map(it => `${it.cantidad}x ${it.nombre}`).join(", ");
+        document.getElementById("avisoMozoAgregoTxt").textContent = nombres || "Un nuevo ítem";
+        mostrarAvisoTemporal("avisoMozoAgrego");
+      }
       const estadoAnterior = estadosConocidos[id];
       if (estadoAnterior !== data.estado) {
         if (estadoAnterior === "nuevo" && data.estado === "en_cocina") mostrarAvisoTemporal("avisoCocina");
@@ -1799,6 +1817,7 @@
         estadosConocidos[id] = data.estado;
       }
     });
+    primeraCargaPedidos = false;
     renderMisPedidos();
   });
 
