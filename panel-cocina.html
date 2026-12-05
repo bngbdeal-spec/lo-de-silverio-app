@@ -166,7 +166,21 @@
 
   .item-line { font-size: 14px; display: flex; justify-content: space-between; margin-bottom: 2px; }
   .detalle-item { font-size: 12px; color: var(--text-dim); margin-left: 8px; margin-bottom: 4px; }
-  .plato-item { }
+  .plato-item { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .plato-item:last-child { border-bottom: none; }
+  .plato-texto { flex: 1; min-width: 0; }
+  .plato-item.marcado .item-line span { text-decoration: line-through; opacity: 0.5; }
+  .plato-item.marcado .detalle-item { opacity: 0.5; }
+  /* Botón redondo por plato: tocarlo marca ESE plato como listo (no todo el
+     pedido). Al mozo recién se le avisa cuando TODOS los platos de la
+     comanda están marcados: ver la lógica en el listener de .plato-check. */
+  .plato-check {
+    flex: none; width: 26px; height: 26px; margin-top: 1px; padding: 0;
+    border-radius: 8px; border: 2px solid var(--text-dim); background: transparent;
+    color: transparent; font-size: 15px; font-weight: 700; line-height: 1;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .plato-check.marcado { border-color: var(--green); background: var(--green); color: var(--text); }
 
   /* Aviso "hay más platos abajo": en rojo y parpadeando, flanqueado por
      flechas a izquierda y derecha del texto, ocupando todo el ancho de la
@@ -191,6 +205,8 @@
   .estado-pill.nuevo { background: #4a3620; color: var(--amarillo); }
   .estado-pill.en_cocina { background: #203a4a; color: #6fb8e0; }
   .estado-pill.listo { background: #20401f; color: var(--green); }
+
+  .pista-marcado { font-size: 11px; color: var(--text-dim); margin-bottom: 6px; line-height: 1.35; }
 
   .btns { display: flex; gap: 10px; margin-top: auto; padding-top: 12px; }
   .btns button { flex: 1; padding: 12px; border-radius: 10px; border: none; font-size: 14px; font-weight: 700; }
@@ -674,14 +690,17 @@
     // tiene nada que preparar ahí y no debe ocupar un lugar en la pantalla.
     const pendientes = pedidosActivos
       .filter(ev => ev.estado === "nuevo" || ev.estado === "en_cocina")
-      .map(ev => ({ ev, itemsCocina: (ev.items || []).filter(it => !esItemRapidoCocina(it.nombre)) }))
+      // itemsCocina guarda también el índice ORIGINAL dentro de ev.items (no el
+      // índice dentro de esta lista filtrada), porque ese índice es el que se
+      // usa para actualizar el array completo en Firestore al marcar un plato.
+      .map(ev => ({ ev, itemsCocina: (ev.items || []).map((it, idx) => ({ it, idx })).filter(({ it }) => !esItemRapidoCocina(it.nombre)) }))
       .filter(({ itemsCocina }) => itemsCocina.length > 0)
       .sort((a, b) => (a.ev.creado?.seconds || 0) - (b.ev.creado?.seconds || 0));
 
     // Para poder armar el ticket al tocar "Imprimir" sin tener que volver a
     // calcular qué items le tocan a cocina.
     const mapaParaImprimir = {};
-    pendientes.forEach(({ ev, itemsCocina }) => { mapaParaImprimir[ev.id] = { ev, itemsCocina }; });
+    pendientes.forEach(({ ev, itemsCocina }) => { mapaParaImprimir[ev.id] = { ev, itemsCocina: itemsCocina.map(({ it }) => it) }; });
 
     if (pendientes.length === 0) {
       listaEl.innerHTML = `<div class="vacio">No hay pedidos pendientes 👍</div>`;
@@ -693,18 +712,28 @@
     listaEl.innerHTML = pendientes.map(({ ev, itemsCocina }) => {
       const minutos = minutosTranscurridos(ev);
       const color = colorTimer(minutos);
-      const itemsHtml = itemsCocina.map(it => {
+      // Mientras el pedido todavía no arrancó en cocina ("nuevo") los platos se
+      // muestran sin botón de marcar: primero hay que apretar "Iniciar en
+      // cocina". Una vez iniciado, cada plato tiene su propio botón para
+      // marcarlo listo por separado (así un pedido con asado + fideos + una
+      // hamburguesa se puede ir completando plato por plato).
+      const itemsHtml = itemsCocina.map(({ it, idx }) => {
         const detalleHtml = it.detalle ? `<div class="detalle-item">${it.detalle}</div>` : "";
-        return `<div class="plato-item"><div class="item-line"><span>${it.cantidad}x ${it.nombre}</span></div>${detalleHtml}</div>`;
+        const marcado = ev.estado === "en_cocina" && it.listoCocina === true;
+        const checkHtml = ev.estado === "en_cocina"
+          ? `<button class="plato-check${marcado ? " marcado" : ""}" type="button" data-id="${ev.id}" data-col="${ev._col}" data-idx="${idx}" aria-label="${marcado ? "Marcar plato como no listo" : "Marcar plato listo"}">${marcado ? "✓" : ""}</button>`
+          : "";
+        return `<div class="plato-item${marcado ? " marcado" : ""}">${checkHtml}<div class="plato-texto"><div class="item-line"><span>${it.cantidad}x ${it.nombre}</span></div>${detalleHtml}</div></div>`;
       }).join("");
 
       let botonAccionHtml = "";
       if (ev.estado === "nuevo") {
         botonAccionHtml = `<button class="btn-iniciar" data-id="${ev.id}" data-col="${ev._col}" data-accion="iniciar">Iniciar en cocina (M ${ev.mesa})</button>`;
-      } else if (ev.estado === "en_cocina") {
-        botonAccionHtml = `<button class="btn-listo" data-id="${ev.id}" data-col="${ev._col}" data-accion="listo">Pedido listo (M ${ev.mesa})</button>`;
       }
       const botonHtml = `<div class="btns"><button class="btn-imprimir" data-id-print="${ev.id}" type="button" title="Imprimir ticket">🖨️</button>${botonAccionHtml}</div>`;
+      const pistaMarcadoHtml = ev.estado === "en_cocina"
+        ? `<div class="pista-marcado">Tocá el ✓ de cada plato a medida que sale. Al completar todos, se avisa solo al mozo.</div>`
+        : "";
 
       const estadoTexto = ev.estado === "nuevo" ? "Nuevo" : "En preparación";
 
@@ -716,6 +745,7 @@
           </div>
           <span class="estado-pill ${ev.estado}">${estadoTexto}</span>
           ${ev.apurado ? `<div class="apuro-banner">⚡ El mozo pidió apurar esta mesa</div>` : ""}
+          ${pistaMarcadoHtml}
           <div class="items-wrap">
             <div class="items-scroll" data-items-id="${ev.id}">${itemsHtml}</div>
             <div class="scrollbar-custom">
@@ -762,8 +792,6 @@
         try {
           if (accion === "iniciar") {
             await updateDoc(doc(db, col, id), { estado: "en_cocina", tiempoInicioCocina: serverTimestamp() });
-          } else if (accion === "listo") {
-            await updateDoc(doc(db, col, id), { estado: "listo", tiempoListo: serverTimestamp() });
           }
         } catch (e) {
           console.error(e);
@@ -776,6 +804,37 @@
       btn.addEventListener("click", () => {
         const entrada = mapaParaImprimir[btn.dataset.idPrint];
         if (entrada) imprimirTicketCocina(entrada.ev, entrada.itemsCocina);
+      });
+    });
+
+    // Botón redondo de cada plato: marca/desmarca SOLO ese plato (vía su índice
+    // dentro de ev.items, que es el array completo tal cual vive en Firestore).
+    // Cuando, después de este cambio, todos los platos que le tocan a cocina
+    // quedan marcados, recién ahí el pedido entero pasa a estado "listo" (lo
+    // mismo que antes hacía el botón "Pedido listo"), que es lo que dispara el
+    // aviso de "pedido listo para entregar" en el panel del mozo. Así se avisa
+    // una sola vez, cuando la comanda está completa, y no plato por plato.
+    listaEl.querySelectorAll(".plato-check").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.id;
+        const col = btn.dataset.col;
+        const idx = Number(btn.dataset.idx);
+        const ev = pedidosActivos.find(e => e.id === id && e._col === col);
+        if (!ev) return;
+        const itemsActualizados = (ev.items || []).map((it, i) => i === idx ? { ...it, listoCocina: !it.listoCocina } : it);
+        const itemsQueLeTocanACocina = itemsActualizados.filter(it => !esItemRapidoCocina(it.nombre));
+        const todosLosPlatosListos = itemsQueLeTocanACocina.length > 0 && itemsQueLeTocanACocina.every(it => it.listoCocina === true);
+        const cambios = { items: itemsActualizados };
+        if (todosLosPlatosListos) {
+          cambios.estado = "listo";
+          cambios.tiempoListo = serverTimestamp();
+        }
+        try {
+          await updateDoc(doc(db, col, id), cambios);
+        } catch (e) {
+          console.error(e);
+          alert("No se pudo actualizar. Probá de nuevo.");
+        }
       });
     });
   }
