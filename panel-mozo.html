@@ -667,12 +667,16 @@
     });
     // Si hay actividad nueva (de cualquier mesa con eventos) y esa mesa no tiene
     // horaInicioServicio todavía, la marcamos usando la hora del primer evento
-    // activo (no "ahora"), así el filtro por fecha nunca deja afuera al pedido
-    // que disparó el inicio del servicio.
+    // de la mesa (sea cual sea su estado), así el filtro por fecha nunca deja
+    // afuera un pedido ya entregado que en realidad es de esta misma visita.
+    // OJO: antes esto solo miraba los eventos todavía sin entregar/resolver,
+    // así que si el primer pedido ya se había entregado (el cliente ya comió
+    // eso) antes de calcular este corte, el corte arrancaba desde el segundo
+    // pedido y el primero desaparecía de la comanda/ticket consolidado.
     Object.keys(eventosPorMesa).forEach(m => {
-      const activos = eventosPorMesa[m].filter(e => e.estado !== "resuelto" && e.estado !== "entregado" && e.estado !== "cerrado");
-      if (activos.length > 0 && (!mesasInfo[m] || !mesasInfo[m].horaInicioServicio)) {
-        const primero = activos[0]; // ya viene ordenado por fecha ascendente
+      const eventosDeLaVisita = eventosPorMesa[m].filter(e => e.estado !== "cerrado");
+      if (eventosDeLaVisita.length > 0 && (!mesasInfo[m] || !mesasInfo[m].horaInicioServicio)) {
+        const primero = eventosDeLaVisita[0]; // ya viene ordenado por fecha ascendente
         if (primero.creado) marcarInicioServicio(m, primero.creado);
       }
     });

@@ -240,6 +240,20 @@
   .sub-metodos div { margin-bottom: 3px; }
   .sub-metodos div:last-child { margin-bottom: 0; }
 
+  .btn-ver-pedidos {
+    width: 100%; margin-bottom: 10px; padding: 10px; border-radius: 10px;
+    font-size: 13px; font-weight: 600; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-ver-pedidos:active { transform: scale(0.98); }
+  .desglose-pedidos { background: var(--card); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 13px; }
+  .desglose-pedidos .desglose-item { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .desglose-pedidos .desglose-item:last-child { border-bottom: none; }
+  .desglose-pedidos .desglose-nombre { color: var(--text); }
+  .desglose-pedidos .desglose-precio { color: var(--text-dim); white-space: nowrap; }
+  .desglose-pedidos .desglose-vacio { color: var(--text-dim); text-align: center; padding: 6px 0; }
+
   .seccion-modal { margin-bottom: 16px; }
   .seccion-modal .titulo-seccion { font-size: 13px; font-weight: 700; margin-bottom: 8px; color: var(--text-dim); }
   .seccion-modal .titulo-seccion.obligatorio { color: var(--yellow); }
@@ -492,6 +506,8 @@
         <div>💵 Efectivo: 10% más barato</div>
         <div>💳 Tarjeta: sin descuento (sale más caro)</div>
       </div>
+      <button type="button" class="btn-ver-pedidos" id="btnVerPedidosCuenta" onclick="toggleDesglosePedidos()">🧾 Ver pedidos <span id="flechaDesglose">▾</span></button>
+      <div class="desglose-pedidos hidden-step" id="desglosePedidosCuenta"></div>
       <div class="puntos-pago-box hidden-step" id="puntosPagoBox">
         <div class="puntos-pago-txt" id="puntosPagoTxt"></div>
         <button class="btn-aplicar-puntos hidden-step" id="btnAplicarPuntosPago" onclick="canjearPuntos()">🎁 Aplicar descuento de puntos (10%)</button>
@@ -975,7 +991,16 @@
   const carritoSimple = {};
   let carritoComplejo = [];
 
-  let totalConsumidoAcumulado = 0;
+  // El total ya no se acumula en una variable local (eso se perdía al
+  // recargar la página sin querer: el pedido seguía existiendo en Firebase,
+  // pero el acumulador en memoria volvía a arrancar en 0 y "desaparecía" el
+  // consumo ya hecho). Ahora se recalcula siempre en vivo a partir de
+  // misPedidosEstado, que se reconstruye desde Firebase apenas carga la
+  // página (y se mantiene sincronizado mientras dure la visita), así que
+  // sobrevive a cualquier recarga hasta que el mozo finalice la mesa.
+  function totalConsumidoAcumulado() {
+    return Object.values(misPedidosEstado).reduce((acc, p) => acc + (p.total || 0), 0);
+  }
   let mozoEventoId = null;
 
   function tieneOpciones(item) {
@@ -1411,7 +1436,6 @@
         payloadPedido.clienteTelefono = clienteSesion.telefono;
       }
       const docRef = await addDoc(collection(db, "eventos"), payloadPedido);
-      totalConsumidoAcumulado += total;
       for (const id of Object.keys(carritoSimple)) delete carritoSimple[id];
       carritoComplejo = [];
       render(); actualizarCartBar(); cerrarRevisionCarrito();
@@ -1473,7 +1497,7 @@
   let propinaTipoElegido = null;
 
   window.abrirModalCuenta = function () {
-    if (totalConsumidoAcumulado <= 0) {
+    if (totalConsumidoAcumulado() <= 0) {
       showToast("Todavía no pediste nada 🧐", true);
       return;
     }
@@ -1484,13 +1508,42 @@
     document.getElementById("montoPropinaWrap").classList.add("hidden-step");
     document.getElementById("pasoMetodo").classList.remove("hidden-step");
     document.getElementById("pasoPropina").classList.add("hidden-step");
+    // El desglose arranca cerrado cada vez que se abre el paso de pago, para
+    // que el cliente lo abra solo si quiere corroborar lo que pidió.
+    document.getElementById("desglosePedidosCuenta").classList.add("hidden-step");
+    document.getElementById("flechaDesglose").textContent = "▾";
+    renderDesglosePedidos();
     renderPuntosEnPago();
     actualizarPreviewMetodos();
     document.getElementById("modalCuenta").classList.add("show");
   };
+  window.toggleDesglosePedidos = function () {
+    const box = document.getElementById("desglosePedidosCuenta");
+    const abierto = !box.classList.contains("hidden-step");
+    box.classList.toggle("hidden-step", abierto);
+    document.getElementById("flechaDesglose").textContent = abierto ? "▾" : "▴";
+  };
+  // Arma el detalle de todo lo pedido en la visita actual (todos los pedidos,
+  // entregados o no) con cantidad, nombre y subtotal, para que el cliente
+  // pueda corroborar que coincide con lo que efectivamente pidió antes de
+  // elegir cómo pagar.
+  function renderDesglosePedidos() {
+    const box = document.getElementById("desglosePedidosCuenta");
+    const pedidosOrdenados = Object.values(misPedidosEstado).sort((a, b) => (a.creado?.seconds || 0) - (b.creado?.seconds || 0));
+    const itemsTotales = [];
+    pedidosOrdenados.forEach(p => (p.items || []).forEach(it => itemsTotales.push(it)));
+    if (itemsTotales.length === 0) {
+      box.innerHTML = `<div class="desglose-vacio">Todavía no hay pedidos para mostrar.</div>`;
+      return;
+    }
+    box.innerHTML = itemsTotales.map(it => {
+      const subtotal = (it.precioUnitario || 0) * (it.cantidad || 1);
+      return `<div class="desglose-item"><span class="desglose-nombre">${it.cantidad}x ${it.nombre}</span><span class="desglose-precio">$${subtotal}</span></div>`;
+    }).join("");
+  }
   // Vista previa de lo que pagaría con cada método (sin propina todavía, eso se elige en el paso siguiente)
   function actualizarPreviewMetodos() {
-    let previewBase = totalConsumidoAcumulado;
+    let previewBase = totalConsumidoAcumulado();
     if (puntosCanjeadosEnEstaVisita) previewBase = Math.round(previewBase * (1 - PUNTOS_DESCUENTO_CANJE));
     const previewEfectivo = Math.round(previewBase * (1 - DESCUENTO_EFECTIVO));
     document.getElementById("montoTarjetaChip").textContent = `$${previewBase} + propina`;
@@ -1524,8 +1577,8 @@
   });
 
   function calcularPropina() {
-    if (propinaTipoElegido === "5") return Math.round(totalConsumidoAcumulado * 0.05);
-    if (propinaTipoElegido === "10") return Math.round(totalConsumidoAcumulado * 0.10);
+    if (propinaTipoElegido === "5") return Math.round(totalConsumidoAcumulado() * 0.05);
+    if (propinaTipoElegido === "10") return Math.round(totalConsumidoAcumulado() * 0.10);
     if (propinaTipoElegido === "monto") { const v = parseInt(document.getElementById("montoPropinaInput").value, 10); return isNaN(v) || v < 0 ? 0 : v; }
     return 0;
   }
@@ -1538,7 +1591,7 @@
     // (comida/bebida), nunca sobre la propina: la propina se suma entera al
     // final, sin descuento.
     const propina = calcularPropina();
-    let baseConsumo = totalConsumidoAcumulado;
+    let baseConsumo = totalConsumidoAcumulado();
     let descPuntos = 0, descEfectivo = 0;
     if (puntosCanjeadosEnEstaVisita) {
       const antes = baseConsumo;
@@ -1555,7 +1608,7 @@
   }
   function actualizarResumenCuenta() {
     const { propina, descPuntos, descEfectivo, totalACobrar } = calcularTotalesCuenta();
-    let html = `<div class="line"><span>Consumo</span><span>$${totalConsumidoAcumulado}</span></div>
+    let html = `<div class="line"><span>Consumo</span><span>$${totalConsumidoAcumulado()}</span></div>
       <div class="line"><span>Propina</span><span>$${propina}</span></div>`;
     if (descPuntos > 0) html += `<div class="line descuento-line"><span>Canje de puntos (10%)</span><span>-$${descPuntos}</span></div>`;
     if (descEfectivo > 0) html += `<div class="line descuento-line"><span>Pago en efectivo (10%)</span><span>-$${descEfectivo}</span></div>`;
@@ -1593,7 +1646,7 @@
       await addDoc(collection(db, "eventos"), {
         tipo: "cuenta", mesa: mesa, estado: "nuevo", metodoPago: metodoPagoElegido,
         propinaTipo: propinaTipoElegido || "ninguna", propinaMonto: propina,
-        totalConsumo: totalConsumidoAcumulado, descuentoPuntos: descPuntos, descuentoEfectivo: descEfectivo,
+        totalConsumo: totalConsumidoAcumulado(), descuentoPuntos: descPuntos, descuentoEfectivo: descEfectivo,
         totalACobrar: totalACobrar, creado: serverTimestamp(),
         clienteTelefono: clienteLogueado() ? clienteSesion.telefono : null
       });
@@ -1733,7 +1786,7 @@
       const data = docSnap.data();
       // Ignoramos pedidos de visitas anteriores que ya fueron cerrados por el mozo
       if (data.estado === "cerrado" || data.estado === "resuelto") { delete misPedidosEstado[id]; return; }
-      misPedidosEstado[id] = { estado: data.estado, total: data.total };
+      misPedidosEstado[id] = { estado: data.estado, total: data.total, items: data.items || [], creado: data.creado };
     });
     snapshot.docChanges().forEach((change) => {
       const id = change.doc.id;
