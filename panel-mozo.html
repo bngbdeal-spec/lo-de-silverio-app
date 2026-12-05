@@ -236,6 +236,49 @@
     50% { box-shadow: 0 0 0 6px rgba(122,91,166,0); }
   }
 
+  /* Botón para que el mozo agregue al pedido algo que el cliente le pidió
+     directamente a él (sin pasar por la app), p.ej. "otra cerveza". */
+  .btn-agregar-pedido {
+    width: 100%; margin-bottom: 10px; padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700;
+    border: 2px solid var(--green); background: transparent; color: var(--green); cursor: pointer;
+  }
+  .btn-agregar-pedido:active { transform: scale(0.97); }
+  .input-buscar-mozo {
+    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--text-dim);
+    background: var(--bg); color: var(--text); font-size: 14px; margin-bottom: 10px; box-sizing: border-box;
+  }
+  .resultados-busqueda-mozo { max-height: 180px; overflow-y: auto; margin-bottom: 12px; }
+  .resultado-item-mozo {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 8px 6px; border-bottom: 1px solid var(--card2); font-size: 13.5px;
+  }
+  .resultado-item-mozo button {
+    flex: 0 0 auto; background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 6px 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .resultado-item-mozo button:active { transform: scale(0.95); }
+  .carrito-mozo { background: var(--card2); border-radius: 10px; padding: 4px 10px; margin-bottom: 12px; min-height: 20px; }
+  .carrito-mozo-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 7px 0; font-size: 13.5px; border-bottom: 1px solid var(--card);
+  }
+  .carrito-mozo-item:last-child { border-bottom: none; }
+  .carrito-mozo-item .cant-controles { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .carrito-mozo-item .cant-controles button {
+    width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--text-dim);
+    background: transparent; color: var(--text); font-weight: 700; cursor: pointer; font-size: 15px;
+    display: flex; align-items: center; justify-content: center; padding: 0;
+  }
+  .carrito-mozo-item .cant-controles button:active { transform: scale(0.9); }
+  .carrito-mozo-vacio { font-size: 13px; color: var(--text-dim); text-align: center; padding: 8px 0; }
+  .modal-btns-mozo { display: flex; gap: 10px; }
+  .modal-btns-mozo .close-btn { margin-top: 0; flex: 1; }
+  .btn-confirmar-agregar {
+    flex: 1; margin-top: 0; padding: 17px; border-radius: 12px; font-size: 15px; font-weight: 700;
+    border: none; background: var(--green); color: #fff; cursor: pointer; transition: transform 0.08s ease;
+  }
+  .btn-confirmar-agregar:active { transform: scale(0.95); }
+
   /* Ticket imprimible: oculto en pantalla, es lo único que se ve al imprimir */
   .ticket-imprimible { display: none; }
   @media print {
@@ -361,10 +404,25 @@
   <div class="modal">
     <h2 id="modalTitulo">Mesa</h2>
     <div class="motivo" id="modalMotivo"></div>
+    <button class="btn-agregar-pedido" onclick="abrirAgregarPedido()">➕ Agregar algo que pidió en la mesa</button>
     <button class="btn-imprimir-pedido" id="btnImprimirPedido" onclick="imprimirPedidoMesa()">🖨️ Imprimir pedido</button>
     <div id="asignacionMozo"></div>
     <div id="modalEventos"></div>
     <button class="close-btn" onclick="cerrarModal()">Cerrar</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="agregarPedidoOverlay">
+  <div class="modal">
+    <h2>Agregar al pedido — Mesa <span id="agregarPedidoMesaNum"></span></h2>
+    <div class="motivo">Buscá lo que te pidió el cliente directamente (sin pasar por su app) y agregalo a su pedido.</div>
+    <input type="text" id="buscarItemMozo" class="input-buscar-mozo" placeholder="Buscar en el menú... (ej: cerveza)" oninput="buscarItemsMozo()" />
+    <div id="resultadosBusquedaMozo" class="resultados-busqueda-mozo"></div>
+    <div id="carritoMozo" class="carrito-mozo"></div>
+    <div class="modal-btns-mozo">
+      <button class="close-btn" onclick="cerrarAgregarPedido()">Cancelar</button>
+      <button class="btn-confirmar-agregar" onclick="confirmarAgregarPedido()">Agregar al pedido</button>
+    </div>
   </div>
 </div>
 
@@ -845,6 +903,219 @@
   function esItemRapidoMozo(nombre) {
     return esBebidaMozo(nombre) || NOMBRES_ENTRADAS_MOZO.has(nombre) || NOMBRES_POSTRES_CAFE_MOZO.has(nombre);
   }
+
+  // Catálogo del menú (copia del de index.html, aplanado) para que el mozo
+  // pueda buscar y agregar al pedido algo que el cliente le pidió
+  // directamente a él, sin pasar por su propia app.
+  const MENU_MOZO = [
+    { id: "ent1", nombre: "Provolone con cebollas al tannat, queso azul y rúcula fresca", precio: 450 },
+    { id: "ent2", nombre: "Miniaturas de pescado", precio: 380 },
+    { id: "ent3", nombre: "Empanadas de carne cortada a cuchillo (4 unidades)", precio: 340 },
+    { id: "ent4", nombre: "Chinchulines", precio: 320 },
+    { id: "ent5", nombre: "Mollejas", precio: 420 },
+    { id: "ent6", nombre: "Panera — pan ciabatta", precio: 120 },
+    { id: "par1", nombre: "Asado", precio: 895 },
+    { id: "par2", nombre: "Bife ancho", precio: 940 },
+    { id: "par3", nombre: "Bife angosto (feed lot)", precio: 920 },
+    { id: "par4", nombre: "Pulpón de vacío (feed lot)", precio: 890 },
+    { id: "par5", nombre: "Entraña fina", precio: 890 },
+    { id: "par6", nombre: "Muslo deshuesado", precio: 650 },
+    { id: "par7", nombre: "Chorizo", precio: 230 },
+    { id: "par8", nombre: "Morcilla", precio: 230 },
+    { id: "par9", nombre: "Provolone", precio: 350 },
+    { id: "par10", nombre: "Bondiola de cerdo", precio: 620 },
+    { id: "par11", nombre: "Matambrito de cerdo", precio: 780 },
+    { id: "coc1", nombre: "Raviolones de calabaza y nuez", precio: 660 },
+    { id: "coc2", nombre: "Raviolones de espinaca y ricota", precio: 630 },
+    { id: "coc3", nombre: "Sorrentinos de jamón y queso", precio: 630 },
+    { id: "coc4", nombre: "Sorrentinos Silverio — en masa de morrón asado, rellenos de bondiola braseada en cerveza negra", precio: 660 },
+    { id: "coc5", nombre: "Milanesa de carne con fritas", precio: 650 },
+    { id: "coc6", nombre: "Milanesa de pollo con fritas", precio: 650 },
+    { id: "coc7", nombre: "Napolitana con fritas", precio: 710 },
+    { id: "coc8", nombre: "Papas fritas", precio: 280 },
+    { id: "coc9", nombre: "Papas fritas con salsa de champignones", precio: 410 },
+    { id: "coc10", nombre: "Ensalada mixta", precio: 300 },
+    { id: "coc11", nombre: "Mix de verdes", precio: 370 },
+    { id: "ens1", nombre: "Verdes, zanahorias glaseadas perfumadas con anís, cubos de calabaza asada, tomates cherry, palta, queso crema y vinagreta de maracuyá", precio: 580 },
+    { id: "ens2", nombre: "Verdes, tomates secos, cubos de calabaza asada, queso de cabra y jamón crudo", precio: 590 },
+    { id: "ens3", nombre: "Verdes, pollo, crutones, parmesano y tomates asados", precio: 560 },
+    { id: "ens4", nombre: "Papines al verdeo, huevo, remolacha y jamón crudo", precio: 520 },
+    { id: "inf1", nombre: "Suprema de pollo con papas noisette", precio: 400 },
+    { id: "inf2", nombre: "Churrasco de bife ancho con papas fritas", precio: 400 },
+    { id: "inf3", nombre: "Tallarines con salsa", precio: 400 },
+    { id: "veg1", nombre: "Milanesas veganas (x2)", precio: 580 },
+    { id: "veg2", nombre: "Arrolladitos primavera (x9)", precio: 290 },
+    { id: "veg3", nombre: "Hamburguesa vegana", precio: 560 },
+    { id: "sg1", nombre: "Ravioles de verdura", precio: 660 },
+    { id: "vin1", nombre: "Tempranillo - Merlot (De la Colonia)", precio: 490, esBebida: true },
+    { id: "vin2", nombre: "Riesling - Viognier (De la Colonia)", precio: 490, esBebida: true },
+    { id: "vin3", nombre: "Malbec Roble 2019 (Cuna de Piedra Reserva)", precio: 720, esBebida: true },
+    { id: "vin4", nombre: "Cabernet Sauvignon (Cuna de Piedra Reserva)", precio: 850, esBebida: true },
+    { id: "vin5", nombre: "Tannat (Cuna de Piedra Reserva)", precio: 850, esBebida: true },
+    { id: "vin6", nombre: "Cabernet Sauvignon Reserva de la Familia (Cata Mayor)", precio: 650, esBebida: true },
+    { id: "vin7", nombre: "Cabernet Franc Varietal (Cata Mayor)", precio: 450, esBebida: true },
+    { id: "vin8", nombre: "Tannat Reserva de la Familia (Cata Mayor)", precio: 790, esBebida: true },
+    { id: "vin9", nombre: "Reserva Tannat (Garzón)", precio: 990, esBebida: true },
+    { id: "vin10", nombre: "Cabernet de Corte (Garzón)", precio: 790, esBebida: true },
+    { id: "vin11", nombre: "Tannat de Corte (Garzón)", precio: 790, esBebida: true },
+    { id: "vin12", nombre: "Sauvignon Blanc de Corte (Garzón)", precio: 790, esBebida: true },
+    { id: "vin13", nombre: "Pinot Rosé de Corte (Garzón)", precio: 790, esBebida: true },
+    { id: "vin14", nombre: "Malbec (Casa de los Andes)", precio: 450, esBebida: true },
+    { id: "vin15", nombre: "Malbec (Estrella de los Andes)", precio: 420, esBebida: true },
+    { id: "vin16", nombre: "Altus Malbec (Bodega Gualtallary)", precio: 520, esBebida: true },
+    { id: "vin17", nombre: "Altus Cabernet Sauvignon (Bodega Gualtallary)", precio: 520, esBebida: true },
+    { id: "vin18", nombre: "Carmenère (Santa Helena Reservado)", precio: 475, esBebida: true },
+    { id: "vin19", nombre: "Malbec (La Linda)", precio: 670, esBebida: true },
+    { id: "vin20", nombre: "Cabernet Sauvignon (La Linda)", precio: 670, esBebida: true },
+    { id: "vin21", nombre: "Old Vines Malbec (La Linda)", precio: 870, esBebida: true },
+    { id: "vin22", nombre: "Malbec Orgánico (La Linda)", precio: 870, esBebida: true },
+    { id: "vin23", nombre: "Extra Brut (La Linda)", precio: 870, esBebida: true },
+    { id: "vin24", nombre: "Malbec (Luigi Bosca Insignia)", precio: 1200, esBebida: true },
+    { id: "vin25", nombre: "Cabernet Sauvignon (Luigi Bosca Insignia)", precio: 1200, esBebida: true },
+    { id: "vin26", nombre: "Riesling (Luigi Bosca Insignia)", precio: 1200, esBebida: true },
+    { id: "vin27", nombre: "Malbec DOC (Luigi Bosca de Sangre)", precio: 1650, esBebida: true },
+    { id: "vin28", nombre: "Pinot Noir (Luigi Bosca de Sangre)", precio: 1650, esBebida: true },
+    { id: "tr1", nombre: "Gin Tonic", precio: 330, esBebida: true },
+    { id: "tr2", nombre: "Aperol", precio: 330, esBebida: true },
+    { id: "tr3", nombre: "Fernet Branca con cola", precio: 250, esBebida: true },
+    { id: "tr4", nombre: "Vermouth Carpano (rosso / bianco)", precio: 220, esBebida: true },
+    { id: "tr5", nombre: "Negroni", precio: 330, esBebida: true },
+    { id: "tr6", nombre: "Mojito", precio: 300, esBebida: true },
+    { id: "tr7", nombre: "Caipirinha", precio: 250, esBebida: true },
+    { id: "tr8", nombre: "Campari", precio: 250, esBebida: true },
+    { id: "tr9", nombre: "Johnnie Walker Red Label", precio: 250, esBebida: true },
+    { id: "tr10", nombre: "Johnnie Walker Black Label", precio: 290, esBebida: true },
+    { id: "tr11", nombre: "Ron Bacardí con cola", precio: 250, esBebida: true },
+    { id: "tr12", nombre: "Martini (bianco o rosso)", precio: 250, esBebida: true },
+    { id: "tr13", nombre: "Gancia", precio: 220, esBebida: true },
+    { id: "tr14", nombre: "Vermouth Oyama", precio: 220, esBebida: true },
+    { id: "tr15", nombre: "Amarga Obrero con pomelo", precio: 250, esBebida: true },
+    { id: "tr16", nombre: "Terma", precio: 220, esBebida: true },
+    { id: "tr17", nombre: "Limoncelo", precio: 220, esBebida: true },
+    { id: "tr18", nombre: "Whiskey americano — Jack Daniel's N°7", precio: 290, esBebida: true },
+    { id: "tr19", nombre: "Patricia", precio: 340, esBebida: true },
+    { id: "tr20", nombre: "Stella Artois", precio: 395, esBebida: true },
+    { id: "tr21", nombre: "Zillertal", precio: 395, esBebida: true },
+    { id: "tr22", nombre: "Chopp 330mL", precio: 220, esBebida: true },
+    { id: "bsa1", nombre: "Jarra agua saborizada", precio: 230, esBebida: true },
+    { id: "bsa2", nombre: "Limonada 500mL", precio: 180, esBebida: true },
+    { id: "bsa3", nombre: "Jugo 500mL", precio: 180, esBebida: true },
+    { id: "bsa4", nombre: "Agua mineral 500mL", precio: 155, esBebida: true },
+    { id: "bsa5", nombre: "Refresco 500mL", precio: 180, esBebida: true },
+    { id: "bsa6", nombre: "Refresco grande", precio: 305, esBebida: true },
+    { id: "bsa7", nombre: "Cerveza sin alcohol 330mL", precio: 220, esBebida: true },
+    { id: "bsa8", nombre: "Cerveza sin gluten 330mL", precio: 220, esBebida: true },
+    { id: "pos1", nombre: "Flan c/dulce", precio: 230, esPostre: true },
+    { id: "pos2", nombre: "Brownie con helado", precio: 260, esPostre: true },
+    { id: "pos3", nombre: "Parfait de almendras", precio: 290, esPostre: true },
+    { id: "pos4", nombre: "Cheesecake", precio: 290, esPostre: true },
+    { id: "pos5", nombre: "Lemon pie", precio: 290, esPostre: true },
+    { id: "pos6", nombre: "Helado artesanal", precio: 230, esPostre: true },
+    { id: "pos7", nombre: "Volcán de chocolate", precio: 260, esPostre: true },
+    { id: "pos8", nombre: "Café", precio: 120, esPostre: true }
+  ];
+  function normalizarTextoMozo(s) {
+    return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  }
+  let mesaAgregarPedido = null;
+  let carritoAgregarMozo = {}; // { itemId: { item, cantidad } }
+  window.abrirAgregarPedido = function () {
+    const mesa = modalMesaActual;
+    if (!mesa) return;
+    mesaAgregarPedido = mesa;
+    carritoAgregarMozo = {};
+    document.getElementById("agregarPedidoMesaNum").textContent = mesa;
+    document.getElementById("buscarItemMozo").value = "";
+    document.getElementById("resultadosBusquedaMozo").innerHTML = "";
+    renderCarritoMozo();
+    document.getElementById("agregarPedidoOverlay").classList.add("show");
+    setTimeout(() => document.getElementById("buscarItemMozo").focus(), 150);
+  };
+  window.cerrarAgregarPedido = function () {
+    document.getElementById("agregarPedidoOverlay").classList.remove("show");
+  };
+  document.getElementById("agregarPedidoOverlay").addEventListener("click", (e) => {
+    if (e.target.id === "agregarPedidoOverlay") cerrarAgregarPedido();
+  });
+  window.buscarItemsMozo = function () {
+    const consulta = normalizarTextoMozo(document.getElementById("buscarItemMozo").value.trim());
+    const cont = document.getElementById("resultadosBusquedaMozo");
+    if (consulta.length < 2) { cont.innerHTML = ""; return; }
+    const resultados = MENU_MOZO.filter(it => normalizarTextoMozo(it.nombre).includes(consulta)).slice(0, 15);
+    if (resultados.length === 0) {
+      cont.innerHTML = `<div class="carrito-mozo-vacio">No se encontró ningún artículo con ese nombre.</div>`;
+      return;
+    }
+    cont.innerHTML = resultados.map(it =>
+      `<div class="resultado-item-mozo"><span>${it.nombre} — $${it.precio}</span><button type="button" data-add-id="${it.id}">+ Agregar</button></div>`
+    ).join("");
+    cont.querySelectorAll("[data-add-id]").forEach(btn => {
+      btn.addEventListener("click", () => agregarItemACarritoMozo(btn.dataset.addId));
+    });
+  };
+  function agregarItemACarritoMozo(id) {
+    const item = MENU_MOZO.find(it => it.id === id);
+    if (!item) return;
+    if (!carritoAgregarMozo[id]) carritoAgregarMozo[id] = { item, cantidad: 0 };
+    carritoAgregarMozo[id].cantidad += 1;
+    renderCarritoMozo();
+  }
+  function quitarUnoDeCarritoMozo(id) {
+    if (!carritoAgregarMozo[id]) return;
+    carritoAgregarMozo[id].cantidad -= 1;
+    if (carritoAgregarMozo[id].cantidad <= 0) delete carritoAgregarMozo[id];
+    renderCarritoMozo();
+  }
+  function renderCarritoMozo() {
+    const cont = document.getElementById("carritoMozo");
+    const entradas = Object.entries(carritoAgregarMozo);
+    if (entradas.length === 0) {
+      cont.innerHTML = `<div class="carrito-mozo-vacio">Todavía no agregaste nada.</div>`;
+      return;
+    }
+    cont.innerHTML = entradas.map(([id, { item, cantidad }]) =>
+      `<div class="carrito-mozo-item">
+        <span>${item.nombre}</span>
+        <div class="cant-controles">
+          <button type="button" data-menos-id="${id}">−</button>
+          <span>${cantidad}</span>
+          <button type="button" data-mas-id="${id}">+</button>
+        </div>
+      </div>`
+    ).join("");
+    cont.querySelectorAll("[data-menos-id]").forEach(btn => btn.addEventListener("click", () => quitarUnoDeCarritoMozo(btn.dataset.menosId)));
+    cont.querySelectorAll("[data-mas-id]").forEach(btn => btn.addEventListener("click", () => agregarItemACarritoMozo(btn.dataset.masId)));
+  }
+  // Las bebidas/postres que el mozo agrega a mano se marcan para traer
+  // "ahora": si el cliente se lo pidió directamente a él, saltándose la app,
+  // es justamente porque lo quiere ya (p.ej. "otra cerveza"), no esperando a
+  // que termine lo que está comiendo.
+  window.confirmarAgregarPedido = async function () {
+    const mesa = mesaAgregarPedido;
+    if (!mesa) return;
+    const entradas = Object.values(carritoAgregarMozo);
+    if (entradas.length === 0) {
+      await mostrarAviso("Pedido vacío", "Agregá al menos un artículo antes de confirmar.");
+      return;
+    }
+    const items = entradas.map(({ item, cantidad }) => {
+      const it = { nombre: item.nombre, cantidad, precioUnitario: item.precio, detalle: "" };
+      if (item.esBebida || item.esPostre) it.momentoEntrega = "ahora";
+      return it;
+    });
+    const total = entradas.reduce((acc, { item, cantidad }) => acc + item.precio * cantidad, 0);
+    try {
+      await addDoc(collection(db, "eventos"), {
+        tipo: "pedido", mesa: mesa, items: items, total: total, estado: "nuevo",
+        creado: serverTimestamp(), agregadoPorMozo: true
+      });
+      cerrarAgregarPedido();
+      await mostrarAviso("Agregado ✓", `Se agregó al pedido de la mesa ${mesa}.`);
+    } catch (e) {
+      console.error(e);
+      await mostrarAviso("Error", "No se pudo agregar el pedido. Probá de nuevo.");
+    }
+  };
   // Cuándo hay que traer un ítem que no pasa por cocina: "ahora", "con_comida"
   // (junto con el resto) o "despues_comida" (el default natural de un postre).
   // Compatibilidad con pedidos viejos de bebidas, que guardaban esto como un
