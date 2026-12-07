@@ -1599,7 +1599,8 @@
         msg.classList.add("error");
         return;
       }
-      if (c.telefono && (!clienteLogueado() || clienteSesion.telefono !== c.telefono)) {
+      const cuponTelefonos = Array.isArray(c.telefonos) && c.telefonos.length ? c.telefonos : (c.telefono ? [c.telefono] : null);
+      if (cuponTelefonos && (!clienteLogueado() || !cuponTelefonos.includes(clienteSesion.telefono))) {
         msg.textContent = "Ese cupón es personal, de otro cliente. Iniciá sesión con el teléfono al que fue enviado.";
         msg.classList.add("error");
         return;

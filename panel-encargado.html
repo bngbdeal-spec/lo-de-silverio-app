@@ -105,10 +105,13 @@
   .cupon-form { display: flex; flex-direction: column; gap: 10px; background: var(--card2); border-radius: 10px; padding: 14px; }
   .cupon-form .fila-doble { display: flex; gap: 10px; flex-wrap: wrap; }
   .cupon-form label { font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 140px; }
-  .cupon-form input { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); background: var(--card); color: var(--text); font-size: 13px; }
+  .cupon-form input, .cupon-form textarea { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); background: var(--card); color: var(--text); font-size: 13px; font-family: inherit; resize: vertical; }
   .cupon-form .nota { font-size: 11.5px; color: var(--text-dim); }
   .btn-crear-cupon { padding: 10px 14px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; align-self: flex-start; }
   .btn-crear-cupon:active { transform: scale(0.98); }
+  .cupon-aviso-tels { display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; background: rgba(192,57,43,0.1); border: 1px solid rgba(192,57,43,0.35); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; color: #e57373; }
+  .cupon-check-todos { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); }
+  .cupon-aviso-tels.hidden-step { display: none; }
 
   .filtros { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 18px; display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   .filtros .campo { display: flex; flex-direction: column; gap: 4px; }
@@ -493,10 +496,15 @@
           <input type="number" id="cfDescuento" min="1" max="90" value="15" />
         </label>
       </div>
+      <label class="cupon-check-todos">
+        <input type="checkbox" id="cfParaTodos" onchange="toggleCfTelefono()" /> Cupón para todos los clientes (no para uno en particular)
+      </label>
       <div class="fila-doble">
-        <label>Teléfono del cliente (opcional)
-          <input type="text" id="cfTelefono" placeholder="Dejalo vacío para que sirva a cualquiera" />
+        <label id="cfTelefonoWrap" style="flex-basis: 100%;">Teléfono(s) del cliente
+          <textarea id="cfTelefono" rows="2" placeholder="Ej: 098123456, 099123456 (podés pegar varios separados por coma o ;)"></textarea>
         </label>
+      </div>
+      <div class="fila-doble">
         <label>Usos máximos (opcional)
           <input type="number" id="cfUsosMax" min="1" placeholder="Sin límite" />
         </label>
@@ -504,7 +512,8 @@
           <input type="number" id="cfDias" min="1" value="14" />
         </label>
       </div>
-      <div class="nota">Si cargás un teléfono, el cupón solo lo va a poder usar ese cliente. La validez se cuenta desde que lo creás acá.</div>
+      <div class="cupon-aviso-tels hidden-step" id="cfAvisoTels"></div>
+      <div class="nota">Tildando "para todos" el cupón sirve para cualquier cliente que lo escriba. Sin tildar, cargá uno o varios teléfonos (separados por coma o ;, podés pegar una lista copiada del Excel) y el cupón queda personal para esos clientes. La validez se cuenta desde que lo creás acá.</div>
       <button type="button" class="btn-crear-cupon" onclick="crearCupon()">Crear cupón</button>
     </div>
     <div class="modal-botones">
@@ -649,10 +658,16 @@
   }
 
   // ---------- Modal de cupones de descuento ----------
+  let cuponesCacheActual = [];
   function fmtFechaHora(ts) {
     if (!ts || !ts.seconds) return "";
     const d = new Date(ts.seconds * 1000);
     return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  }
+  function telefonosDeCupon(c) {
+    if (Array.isArray(c.telefonos) && c.telefonos.length) return c.telefonos;
+    if (c.telefono) return [c.telefono];
+    return null;
   }
   async function cargarCupones() {
     const lista = document.getElementById("cuponesLista");
@@ -660,6 +675,7 @@
     try {
       const snap = await getDocs(collection(db, "cupones"));
       const cupones = snap.docs.map(d => ({ codigo: d.id, ...d.data() }));
+      cuponesCacheActual = cupones;
       if (cupones.length === 0) {
         lista.innerHTML = `<div class="cupones-vacio">Todavía no creaste ningún cupón.</div>`;
         return;
@@ -670,7 +686,8 @@
         const vencido = c.expira && c.expira.seconds && c.expira.seconds < ahoraSeg;
         const activo = c.activo === true && !vencido;
         const partes = [`${Math.round((c.descuentoPorcentaje || 0) * 100)}% off`];
-        if (c.telefono) partes.push(`solo para ${c.telefono}`);
+        const tels = telefonosDeCupon(c);
+        if (tels && tels.length) partes.push(`solo para ${tels.join(", ")}`);
         if (c.usosMaximos) partes.push(`${c.usosActuales || 0}/${c.usosMaximos} usos`);
         if (c.expira) partes.push(vencido ? `venció el ${fmtFechaHora(c.expira)}` : `vence el ${fmtFechaHora(c.expira)}`);
         return `<div class="cupon-fila">
@@ -701,16 +718,55 @@
       alert("No se pudo actualizar el cupón.");
     }
   };
+  window.toggleCfTelefono = function () {
+    const marcado = document.getElementById("cfParaTodos").checked;
+    document.getElementById("cfTelefonoWrap").style.display = marcado ? "none" : "";
+    if (marcado) document.getElementById("cfTelefono").value = "";
+    const aviso = document.getElementById("cfAvisoTels");
+    aviso.classList.add("hidden-step");
+    aviso.innerHTML = "";
+  };
   window.crearCupon = async function () {
     const codigo = document.getElementById("cfCodigo").value.trim().toUpperCase();
     const descuento = parseFloat(document.getElementById("cfDescuento").value);
-    const telefono = document.getElementById("cfTelefono").value.trim() || null;
+    const paraTodos = document.getElementById("cfParaTodos").checked;
+    const telefonosRaw = document.getElementById("cfTelefono").value;
+    const telefonosLista = [...new Set(
+      telefonosRaw.split(/[,;]/).map(t => t.trim()).filter(Boolean)
+    )];
     const usosMaxInput = document.getElementById("cfUsosMax").value;
     const usosMaximos = usosMaxInput ? parseInt(usosMaxInput, 10) : null;
     const dias = parseInt(document.getElementById("cfDias").value, 10);
+    const avisoBox = document.getElementById("cfAvisoTels");
+    avisoBox.classList.add("hidden-step");
+    avisoBox.innerHTML = "";
     if (!codigo) { alert("Ingresá un código para el cupón."); return; }
     if (isNaN(descuento) || descuento <= 0 || descuento >= 100) { alert("Ingresá un descuento válido (1 a 99%)."); return; }
     if (isNaN(dias) || dias < 1) { alert("Ingresá una validez en días válida."); return; }
+    if (!paraTodos && telefonosLista.length === 0) { alert("Ingresá al menos un teléfono, o tildá \"para todos\"."); return; }
+    const telefonosFinal = paraTodos ? null : telefonosLista;
+    // Chequeo de cupones activos ya existentes para esos teléfonos
+    if (telefonosFinal) {
+      const ahoraSeg = Date.now() / 1000;
+      const conflictos = [];
+      telefonosFinal.forEach(tel => {
+        const choque = cuponesCacheActual.find(c => {
+          if (c.codigo === codigo) return false; // va a reemplazar este mismo código, no es conflicto
+          const vencido = c.expira && c.expira.seconds && c.expira.seconds < ahoraSeg;
+          if (c.activo !== true || vencido) return false;
+          const tels = telefonosDeCupon(c);
+          return tels && tels.includes(tel);
+        });
+        if (choque) {
+          conflictos.push(`${tel}: ya tiene el cupón "${choque.codigo}" activo, válido hasta ${fmtFechaHora(choque.expira)}.`);
+        }
+      });
+      if (conflictos.length > 0) {
+        avisoBox.innerHTML = conflictos.map(t => `<div>⚠️ ${t}</div>`).join("");
+        avisoBox.classList.remove("hidden-step");
+        return;
+      }
+    }
     try {
       const existente = await getDoc(doc(db, "cupones", codigo));
       if (existente.exists()) {
@@ -719,7 +775,8 @@
       const expiraMs = Date.now() + dias * 86400000;
       await setDoc(doc(db, "cupones", codigo), {
         descuentoPorcentaje: descuento / 100,
-        telefono: telefono,
+        telefonos: telefonosFinal,
+        telefono: telefonosFinal && telefonosFinal.length === 1 ? telefonosFinal[0] : null,
         usosMaximos: usosMaximos,
         usosActuales: 0,
         activo: true,
@@ -730,6 +787,8 @@
       document.getElementById("cfCodigo").value = "";
       document.getElementById("cfTelefono").value = "";
       document.getElementById("cfUsosMax").value = "";
+      document.getElementById("cfParaTodos").checked = false;
+      toggleCfTelefono();
       cargarCupones();
     } catch (e) {
       console.error(e);
