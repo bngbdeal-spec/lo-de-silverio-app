@@ -212,6 +212,7 @@
   .btns button { flex: 1; padding: 12px; border-radius: 10px; border: none; font-size: 14px; font-weight: 700; }
   .btn-iniciar { background: var(--accent); color: var(--text); }
   .btn-listo { background: var(--green); color: var(--text); }
+  .btn-listo.apagado { background: transparent; border: 2px solid var(--text-dim); color: var(--text-dim); }
   .btn-imprimir { flex: 0 0 auto !important; background: transparent; border: 2px solid var(--text-dim) !important; color: var(--text); font-size: 18px !important; padding: 0 14px !important; }
 
   /* Ticket imprimible: oculto en pantalla, es lo único que se ve al imprimir */
@@ -729,10 +730,18 @@
       let botonAccionHtml = "";
       if (ev.estado === "nuevo") {
         botonAccionHtml = `<button class="btn-iniciar" data-id="${ev.id}" data-col="${ev._col}" data-accion="iniciar">Iniciar en cocina (M ${ev.mesa})</button>`;
+      } else if (ev.estado === "en_cocina") {
+        // El botón de "Pedido listo" está siempre visible mientras se cocina,
+        // pero empieza apagado: se habilita recién cuando TODOS los platos
+        // quedaron marcados con su ✓. Si lo tocan antes de tiempo, no queda
+        // mudo ni lo bloqueamos con el atributo "disabled" (eso evitaría que
+        // dispare el click): en cambio avisamos con un mensaje qué falta.
+        const todosLosPlatosListos = itemsCocina.length > 0 && itemsCocina.every(({ it }) => it.listoCocina === true);
+        botonAccionHtml = `<button class="btn-listo${todosLosPlatosListos ? "" : " apagado"}" data-id="${ev.id}" data-col="${ev._col}" data-accion="finalizar">${todosLosPlatosListos ? "✅ Pedido listo (M " + ev.mesa + ")" : "Marcá todos los platos para finalizar"}</button>`;
       }
       const botonHtml = `<div class="btns"><button class="btn-imprimir" data-id-print="${ev.id}" type="button" title="Imprimir ticket">🖨️</button>${botonAccionHtml}</div>`;
       const pistaMarcadoHtml = ev.estado === "en_cocina"
-        ? `<div class="pista-marcado">Tocá el ✓ de cada plato a medida que sale. Al completar todos, se avisa solo al mozo.</div>`
+        ? `<div class="pista-marcado">Tocá el ✓ de cada plato a medida que sale. Cuando estén todos marcados, tocá "Pedido listo" para avisarle al mozo.</div>`
         : "";
 
       const estadoTexto = ev.estado === "nuevo" ? "Nuevo" : "En preparación";
@@ -792,6 +801,18 @@
         try {
           if (accion === "iniciar") {
             await updateDoc(doc(db, col, id), { estado: "en_cocina", tiempoInicioCocina: serverTimestamp() });
+          } else if (accion === "finalizar") {
+            // El botón nunca usa el atributo "disabled" (eso impediría que
+            // dispare el evento click), así que acá adentro es donde se decide
+            // si de verdad corresponde finalizar o si hay que avisar qué falta.
+            const ev = pedidosActivos.find(e => e.id === id && e._col === col);
+            const itemsCocinaDelPedido = (ev?.items || []).filter(it => !esItemRapidoCocina(it.nombre));
+            const todosLosPlatosListos = itemsCocinaDelPedido.length > 0 && itemsCocinaDelPedido.every(it => it.listoCocina === true);
+            if (!todosLosPlatosListos) {
+              alert("Todavía falta marcar algún plato con su ✓ antes de poder finalizar este pedido.");
+            } else {
+              await updateDoc(doc(db, col, id), { estado: "listo", tiempoListo: serverTimestamp() });
+            }
           }
         } catch (e) {
           console.error(e);
@@ -809,11 +830,9 @@
 
     // Botón redondo de cada plato: marca/desmarca SOLO ese plato (vía su índice
     // dentro de ev.items, que es el array completo tal cual vive en Firestore).
-    // Cuando, después de este cambio, todos los platos que le tocan a cocina
-    // quedan marcados, recién ahí el pedido entero pasa a estado "listo" (lo
-    // mismo que antes hacía el botón "Pedido listo"), que es lo que dispara el
-    // aviso de "pedido listo para entregar" en el panel del mozo. Así se avisa
-    // una sola vez, cuando la comanda está completa, y no plato por plato.
+    // Marcar todos los platos NO finaliza el pedido solo: únicamente habilita
+    // el botón "Pedido listo" (ver más abajo, accion "finalizar"). Hace falta
+    // ese toque extra para avisarle al mozo, a propósito, como confirmación.
     listaEl.querySelectorAll(".plato-check").forEach(btn => {
       btn.addEventListener("click", async () => {
         const id = btn.dataset.id;
@@ -822,15 +841,8 @@
         const ev = pedidosActivos.find(e => e.id === id && e._col === col);
         if (!ev) return;
         const itemsActualizados = (ev.items || []).map((it, i) => i === idx ? { ...it, listoCocina: !it.listoCocina } : it);
-        const itemsQueLeTocanACocina = itemsActualizados.filter(it => !esItemRapidoCocina(it.nombre));
-        const todosLosPlatosListos = itemsQueLeTocanACocina.length > 0 && itemsQueLeTocanACocina.every(it => it.listoCocina === true);
-        const cambios = { items: itemsActualizados };
-        if (todosLosPlatosListos) {
-          cambios.estado = "listo";
-          cambios.tiempoListo = serverTimestamp();
-        }
         try {
-          await updateDoc(doc(db, col, id), cambios);
+          await updateDoc(doc(db, col, id), { items: itemsActualizados });
         } catch (e) {
           console.error(e);
           alert("No se pudo actualizar. Probá de nuevo.");
