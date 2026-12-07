@@ -89,6 +89,26 @@
     width: 40px; height: 40px; border-radius: 8px; border: 1px solid #1e7d4a; background: #1e7d4a;
     display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
   }
+  .icono-cupones-btn {
+    width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; font-size: 18px;
+  }
+  .cupones-lista { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; margin-bottom: 16px; }
+  .cupon-fila { display: flex; align-items: center; gap: 10px; background: var(--card2); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; flex-wrap: wrap; }
+  .cupon-fila .cupon-codigo { font-weight: 700; flex: none; }
+  .cupon-fila .cupon-detalle { color: var(--text-dim); flex: 1; min-width: 140px; }
+  .cupon-fila .cupon-estado { flex: none; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .cupon-fila .cupon-estado.on { background: rgba(46,125,50,0.2); color: #4caf50; }
+  .cupon-fila .cupon-estado.off { background: rgba(192,57,43,0.2); color: #e57373; }
+  .cupon-fila button { flex: none; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--text-dim); background: transparent; color: var(--text); font-size: 11.5px; }
+  .cupones-vacio { font-size: 12.5px; color: var(--text-dim); padding: 8px 0; }
+  .cupon-form { display: flex; flex-direction: column; gap: 10px; background: var(--card2); border-radius: 10px; padding: 14px; }
+  .cupon-form .fila-doble { display: flex; gap: 10px; flex-wrap: wrap; }
+  .cupon-form label { font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 140px; }
+  .cupon-form input { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); background: var(--card); color: var(--text); font-size: 13px; }
+  .cupon-form .nota { font-size: 11.5px; color: var(--text-dim); }
+  .btn-crear-cupon { padding: 10px 14px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; align-self: flex-start; }
+  .btn-crear-cupon:active { transform: scale(0.98); }
 
   .filtros { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 18px; display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   .filtros .campo { display: flex; flex-direction: column; gap: 4px; }
@@ -291,6 +311,7 @@
         <button class="seed-btn danger-btn" onclick="confirmarEliminarDemo()">🗑️ Eliminar datos de prueba</button>
       </div>
       <div class="botones-der">
+        <button class="icono-cupones-btn" onclick="abrirModalCupones()" title="Cupones de descuento">🎟️</button>
         <button class="icono-excel-btn" onclick="abrirModalExcel()" title="Descargar en Excel">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
             <rect x="1" y="1" width="18" height="18" rx="3" stroke="#ffffff" stroke-width="1.4"/>
@@ -457,13 +478,49 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="modalCupones">
+  <div class="modal-box">
+    <h3>Cupones de descuento</h3>
+    <div class="cupones-lista" id="cuponesLista">
+      <div class="cupones-vacio">Cargando cupones…</div>
+    </div>
+    <div class="cupon-form">
+      <div class="fila-doble">
+        <label>Código
+          <input type="text" id="cfCodigo" maxlength="20" placeholder="Ej: VOLVE15" />
+        </label>
+        <label>Descuento (%)
+          <input type="number" id="cfDescuento" min="1" max="90" value="15" />
+        </label>
+      </div>
+      <div class="fila-doble">
+        <label>Teléfono del cliente (opcional)
+          <input type="text" id="cfTelefono" placeholder="Dejalo vacío para que sirva a cualquiera" />
+        </label>
+        <label>Usos máximos (opcional)
+          <input type="number" id="cfUsosMax" min="1" placeholder="Sin límite" />
+        </label>
+        <label>Validez (días)
+          <input type="number" id="cfDias" min="1" value="14" />
+        </label>
+      </div>
+      <div class="nota">Si cargás un teléfono, el cupón solo lo va a poder usar ese cliente. La validez se cuenta desde que lo creás acá.</div>
+      <button type="button" class="btn-crear-cupon" onclick="crearCupon()">Crear cupón</button>
+    </div>
+    <div class="modal-botones">
+      <button class="modal-cancelar" onclick="cerrarModalCupones()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import {
     getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail
   } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
   import {
-    getFirestore, collection, getDocs, addDoc, deleteDoc, doc, serverTimestamp, Timestamp, onSnapshot
+    getFirestore, collection, getDocs, addDoc, deleteDoc, doc, serverTimestamp, Timestamp, onSnapshot,
+    setDoc, getDoc, updateDoc
   } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -590,6 +647,95 @@
   function ocultarCargando() {
     document.getElementById("modalCargando").classList.remove("show");
   }
+
+  // ---------- Modal de cupones de descuento ----------
+  function fmtFechaHora(ts) {
+    if (!ts || !ts.seconds) return "";
+    const d = new Date(ts.seconds * 1000);
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  }
+  async function cargarCupones() {
+    const lista = document.getElementById("cuponesLista");
+    lista.innerHTML = `<div class="cupones-vacio">Cargando cupones…</div>`;
+    try {
+      const snap = await getDocs(collection(db, "cupones"));
+      const cupones = snap.docs.map(d => ({ codigo: d.id, ...d.data() }));
+      if (cupones.length === 0) {
+        lista.innerHTML = `<div class="cupones-vacio">Todavía no creaste ningún cupón.</div>`;
+        return;
+      }
+      cupones.sort((a, b) => (b.creado?.seconds || 0) - (a.creado?.seconds || 0));
+      const ahoraSeg = Date.now() / 1000;
+      lista.innerHTML = cupones.map(c => {
+        const vencido = c.expira && c.expira.seconds && c.expira.seconds < ahoraSeg;
+        const activo = c.activo === true && !vencido;
+        const partes = [`${Math.round((c.descuentoPorcentaje || 0) * 100)}% off`];
+        if (c.telefono) partes.push(`solo para ${c.telefono}`);
+        if (c.usosMaximos) partes.push(`${c.usosActuales || 0}/${c.usosMaximos} usos`);
+        if (c.expira) partes.push(vencido ? `venció el ${fmtFechaHora(c.expira)}` : `vence el ${fmtFechaHora(c.expira)}`);
+        return `<div class="cupon-fila">
+          <span class="cupon-codigo">${c.codigo}</span>
+          <span class="cupon-detalle">${partes.join(" · ")}</span>
+          <span class="cupon-estado ${activo ? "on" : "off"}">${vencido ? "Vencido" : (c.activo === true ? "Activo" : "Desactivado")}</span>
+          ${vencido ? "" : `<button type="button" onclick="toggleCuponActivo('${c.codigo}', ${c.activo !== true})">${c.activo === true ? "Desactivar" : "Activar"}</button>`}
+        </div>`;
+      }).join("");
+    } catch (e) {
+      console.error(e);
+      lista.innerHTML = `<div class="cupones-vacio">No se pudieron cargar los cupones.</div>`;
+    }
+  }
+  window.abrirModalCupones = function () {
+    document.getElementById("modalCupones").classList.add("show");
+    cargarCupones();
+  };
+  window.cerrarModalCupones = function () {
+    document.getElementById("modalCupones").classList.remove("show");
+  };
+  window.toggleCuponActivo = async function (codigo, nuevoEstado) {
+    try {
+      await updateDoc(doc(db, "cupones", codigo), { activo: nuevoEstado });
+      cargarCupones();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo actualizar el cupón.");
+    }
+  };
+  window.crearCupon = async function () {
+    const codigo = document.getElementById("cfCodigo").value.trim().toUpperCase();
+    const descuento = parseFloat(document.getElementById("cfDescuento").value);
+    const telefono = document.getElementById("cfTelefono").value.trim() || null;
+    const usosMaxInput = document.getElementById("cfUsosMax").value;
+    const usosMaximos = usosMaxInput ? parseInt(usosMaxInput, 10) : null;
+    const dias = parseInt(document.getElementById("cfDias").value, 10);
+    if (!codigo) { alert("Ingresá un código para el cupón."); return; }
+    if (isNaN(descuento) || descuento <= 0 || descuento >= 100) { alert("Ingresá un descuento válido (1 a 99%)."); return; }
+    if (isNaN(dias) || dias < 1) { alert("Ingresá una validez en días válida."); return; }
+    try {
+      const existente = await getDoc(doc(db, "cupones", codigo));
+      if (existente.exists()) {
+        if (!confirm(`Ya existe un cupón "${codigo}". ¿Querés reemplazarlo?`)) return;
+      }
+      const expiraMs = Date.now() + dias * 86400000;
+      await setDoc(doc(db, "cupones", codigo), {
+        descuentoPorcentaje: descuento / 100,
+        telefono: telefono,
+        usosMaximos: usosMaximos,
+        usosActuales: 0,
+        activo: true,
+        creado: serverTimestamp(),
+        expira: Timestamp.fromMillis(expiraMs),
+        validezDias: dias
+      });
+      document.getElementById("cfCodigo").value = "";
+      document.getElementById("cfTelefono").value = "";
+      document.getElementById("cfUsosMax").value = "";
+      cargarCupones();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo crear el cupón. Probá de nuevo.");
+    }
+  };
 
   // ---------- Modal de exportación a Excel ----------
   function actualizarBotonSeleccion() {

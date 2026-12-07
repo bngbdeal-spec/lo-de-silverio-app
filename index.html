@@ -1589,8 +1589,18 @@
         return;
       }
       const c = snap.data();
+      if (c.expira && c.expira.seconds && c.expira.seconds < Date.now() / 1000) {
+        msg.textContent = "Ese cupón ya venció.";
+        msg.classList.add("error");
+        return;
+      }
       if (typeof c.usosMaximos === "number" && (c.usosActuales || 0) >= c.usosMaximos) {
         msg.textContent = "Ese cupón ya alcanzó su límite de usos.";
+        msg.classList.add("error");
+        return;
+      }
+      if (c.telefono && (!clienteLogueado() || clienteSesion.telefono !== c.telefono)) {
+        msg.textContent = "Ese cupón es personal, de otro cliente. Iniciá sesión con el teléfono al que fue enviado.";
         msg.classList.add("error");
         return;
       }
