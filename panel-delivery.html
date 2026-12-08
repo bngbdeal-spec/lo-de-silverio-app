@@ -145,6 +145,35 @@
   .pedido-form .fila-doble { display: flex; gap: 10px; flex-wrap: wrap; }
   .pedido-form .fila-doble > label { flex: 1; min-width: 130px; }
   .btn-crear-pedido { padding: 11px 14px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 13.5px; font-weight: 700; }
+
+  .caja-cupon-fidelidad {
+    display: none; flex-direction: column; gap: 8px; background: rgba(169,118,63,0.12); border: 1.5px dashed var(--accent);
+    border-radius: 10px; padding: 12px 14px; font-size: 12.5px;
+  }
+  .caja-cupon-fidelidad.show { display: flex; }
+  .caja-cupon-fidelidad label.check-cupon { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text); font-size: 13px; }
+  .caja-cupon-fidelidad .fila-doble { display: flex; gap: 10px; }
+  .caja-cupon-fidelidad .fila-doble label { flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
+
+  .btn-imprimir-pedido {
+    flex: none; padding: 8px 12px; border-radius: 8px; border: 2px solid var(--text-dim); background: transparent;
+    color: var(--text); font-size: 15px;
+  }
+
+  /* Ticket imprimible: oculto en pantalla, es lo único que se ve al imprimir */
+  .ticket-imprimible { display: none; }
+  @media print {
+    body > *:not(#ticketImprimible) { display: none !important; }
+    #ticketImprimible { display: block !important; width: 100%; }
+    body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+    @page { size: 80mm auto; margin: 2mm; }
+  }
+  .ticket-imprimible { font-family: "Courier New", monospace; font-size: 13px; color: #000; padding: 4px 6px; }
+  .ticket-imprimible .t-center { text-align: center; }
+  .ticket-imprimible .t-titulo { font-size: 17px; font-weight: 700; }
+  .ticket-imprimible .t-sub { font-size: 12px; }
+  .ticket-imprimible .t-cupon { margin-top: 8px; border: 1px dashed #000; padding: 6px; }
+  .ticket-imprimible .t-puntos { margin-top: 6px; font-size: 11.5px; }
 </style>
 </head>
 <body>
@@ -215,8 +244,21 @@
         <textarea id="npDetalle" rows="3" placeholder="Ej: 1 pizza muzzarella, 1 Coca 1.5L"></textarea>
       </label>
       <label>Total a cobrar ($)
-        <input type="number" id="npTotal" min="0" step="1" placeholder="0" />
+        <input type="number" id="npTotal" min="0" step="1" placeholder="0" oninput="evaluarCuponFidelidad()" />
       </label>
+      <div class="caja-cupon-fidelidad" id="cajaCuponFidelidad">
+        <label class="check-cupon">
+          <input type="checkbox" id="npGenerarCupon" checked /> Este pedido supera $2.000: generarle un cupón de fidelidad para la próxima compra
+        </label>
+        <div class="fila-doble">
+          <label>Descuento (%)
+            <input type="number" id="npCuponDescuento" min="1" max="90" value="10" />
+          </label>
+          <label>Validez (días)
+            <input type="number" id="npCuponDias" min="1" value="14" />
+          </label>
+        </div>
+      </div>
     </div>
     <div class="modal-botones">
       <button class="modal-cancelar" onclick="cerrarModalNuevoPedido()">Cancelar</button>
@@ -224,6 +266,9 @@
     </div>
   </div>
 </div>
+
+<!-- Ticket imprimible (oculto en pantalla, solo se ve al imprimir) -->
+<div class="ticket-imprimible" id="ticketImprimible"></div>
 
 <!-- Modal: cupones (idéntico al del encargado, misma colección "cupones") -->
 <div class="modal-overlay" id="modalCupones">
@@ -406,7 +451,9 @@
   function claseEstado(estado) {
     return estado === "en_cocina" ? "en-cocina" : estado;
   }
+  let pedidosDeliveryCache = [];
   function renderizarPedidosDelivery(pedidos) {
+    pedidosDeliveryCache = pedidos;
     const cont = document.getElementById("listaPedidosDelivery");
     if (pedidos.length === 0) {
       cont.innerHTML = `<div class="lista-vacia">Todavía no hay pedidos de delivery.</div>`;
@@ -425,12 +472,14 @@
       if (p.estado !== "entregado" && p.estado !== "cancelado") {
         acciones += `<button class="btn-cancelar-pedido" onclick="cancelarPedidoDelivery('${p.id}')">Cancelar</button>`;
       }
+      acciones += `<button class="btn-imprimir-pedido" onclick="imprimirTicketDelivery('${p.id}')" title="Imprimir ticket">🖨️</button>`;
       return `
         <div class="pedido-tarjeta estado-${p.estado}">
           <div class="pedido-cabecera">
             <span class="pedido-cliente">${p.nombreCliente || "Sin nombre"}</span>
             <span class="pedido-estado-pill ${claseEstado(p.estado)}">${textoEstado(p.estado)}</span>
           </div>
+          ${p.cuponGenerado ? `<div class="pedido-detalle-items">🎟️ Cupón de fidelidad generado: <b>${p.cuponGenerado.codigo}</b> (${Math.round(p.cuponGenerado.descuentoPorcentaje * 100)}% off, vence ${fmtFechaHora(p.cuponGenerado.expira)})</div>` : ""}
           <div class="pedido-datos">
             <div><b>Tel:</b> ${p.telefonoEntrega || "-"}</div>
             <div><b>Dirección:</b> ${p.direccion || "-"}</div>
@@ -463,12 +512,22 @@
   };
 
   // ---------- Nuevo pedido manual ----------
+  const UMBRAL_CUPON_FIDELIDAD = 2000;
   window.abrirModalNuevoPedido = function () {
     document.getElementById("modalNuevoPedido").classList.add("show");
+    evaluarCuponFidelidad();
   };
   window.cerrarModalNuevoPedido = function () {
     document.getElementById("modalNuevoPedido").classList.remove("show");
   };
+  window.evaluarCuponFidelidad = function () {
+    const total = parseFloat(document.getElementById("npTotal").value) || 0;
+    document.getElementById("cajaCuponFidelidad").classList.toggle("show", total >= UMBRAL_CUPON_FIDELIDAD);
+  };
+  function generarCodigoCuponFidelidad(telefono) {
+    const sufijo = (telefono || "").slice(-4) || Math.random().toString(36).slice(2, 6);
+    return `GRACIAS${sufijo}${Date.now().toString(36).slice(-3)}`.toUpperCase();
+  }
   window.crearPedidoManual = async function () {
     const nombre = document.getElementById("npNombre").value.trim();
     const telefono = document.getElementById("npTelefono").value.trim();
@@ -481,8 +540,43 @@
     if (!direccion) { alert("Ingresá la dirección de entrega."); return; }
     if (!detalle) { alert("Ingresá el detalle del pedido."); return; }
     if (isNaN(total) || total < 0) { alert("Ingresá un total válido."); return; }
+
+    // Cupón de fidelidad: solo si el pedido supera el umbral, el encargado lo
+    // dejó tildado y hay un teléfono al que asociarlo.
+    let cuponGenerado = null;
+    const quiereCupon = total >= UMBRAL_CUPON_FIDELIDAD && document.getElementById("npGenerarCupon").checked;
+    if (quiereCupon && !telefono) {
+      if (!confirm("Para generar el cupón de fidelidad hace falta el teléfono del cliente. ¿Querés crear el pedido igual, sin cupón?")) return;
+    }
+    if (quiereCupon && telefono) {
+      const descuentoCupon = parseFloat(document.getElementById("npCuponDescuento").value);
+      const diasCupon = parseInt(document.getElementById("npCuponDias").value, 10);
+      if (!isNaN(descuentoCupon) && descuentoCupon > 0 && descuentoCupon < 100 && !isNaN(diasCupon) && diasCupon >= 1) {
+        const codigo = generarCodigoCuponFidelidad(telefono);
+        const expiraMs = Date.now() + diasCupon * 86400000;
+        const expiraTs = Timestamp.fromMillis(expiraMs);
+        try {
+          await setDoc(doc(db, "cupones", codigo), {
+            descuentoPorcentaje: descuentoCupon / 100,
+            telefonos: [telefono],
+            telefono: telefono,
+            usosMaximos: 1,
+            usosActuales: 0,
+            activo: true,
+            creado: serverTimestamp(),
+            expira: expiraTs,
+            validezDias: diasCupon
+          });
+          cuponGenerado = { codigo, descuentoPorcentaje: descuentoCupon / 100, expira: { seconds: Math.floor(expiraMs / 1000) } };
+        } catch (e) {
+          console.error(e);
+          alert("No se pudo generar el cupón de fidelidad, pero el pedido se va a crear igual.");
+        }
+      }
+    }
+
     try {
-      await addDoc(collection(db, "eventos"), {
+      const payload = {
         tipo: "pedido",
         esDelivery: true,
         origen: "manual",
@@ -496,18 +590,58 @@
         metodoPago: metodoPago,
         estado: "nuevo",
         creado: serverTimestamp()
-      });
+      };
+      if (cuponGenerado) payload.cuponGenerado = cuponGenerado;
+      await addDoc(collection(db, "eventos"), payload);
       document.getElementById("npNombre").value = "";
       document.getElementById("npTelefono").value = "";
       document.getElementById("npDireccion").value = "";
       document.getElementById("npReferencia").value = "";
       document.getElementById("npDetalle").value = "";
       document.getElementById("npTotal").value = "";
+      document.getElementById("npGenerarCupon").checked = true;
       cerrarModalNuevoPedido();
+      if (cuponGenerado) {
+        showAlertaCuponGenerado(cuponGenerado);
+      }
     } catch (e) {
       console.error(e);
       alert("No se pudo crear el pedido. Probá de nuevo.");
     }
+  };
+  function showAlertaCuponGenerado(cupon) {
+    alert(`Pedido creado. Le generamos el cupón "${cupon.codigo}" (${Math.round(cupon.descuentoPorcentaje * 100)}% off) para la próxima compra. Podés avisarle al cliente o imprimirle el ticket, que ya lo incluye.`);
+  }
+
+  // ---------- Imprimir ticket del pedido ----------
+  window.imprimirTicketDelivery = function (id) {
+    const p = pedidosDeliveryCache.find(x => x.id === id);
+    if (!p) return;
+    const ahora = new Date();
+    const fechaHora = ahora.toLocaleString("es-UY", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const itemsHtml = Array.isArray(p.items) && p.items.length
+      ? p.items.map(it => `<div>${it.cantidad}x ${it.nombre}</div>`).join("")
+      : "";
+    const cuponHtml = p.cuponGenerado
+      ? `<div class="t-cupon">🎟️ Tenés un cupón de descuento: <b>${p.cuponGenerado.codigo}</b><br>${Math.round(p.cuponGenerado.descuentoPorcentaje * 100)}% OFF en tu próxima compra.<br>Válido hasta ${fmtFechaHora(p.cuponGenerado.expira)}.</div>`
+      : "";
+    document.getElementById("ticketImprimible").innerHTML = `
+      <div class="t-center t-titulo">Lo de Silverio</div>
+      <div class="t-center t-sub">DELIVERY</div>
+      <hr>
+      <div><strong>${p.nombreCliente || "Cliente"}</strong></div>
+      ${p.direccion ? `<div class="t-sub">${p.direccion}</div>` : ""}
+      ${p.referencia ? `<div class="t-sub">${p.referencia}</div>` : ""}
+      <div class="t-sub">${fechaHora}</div>
+      <hr>
+      ${itemsHtml}
+      <hr>
+      <div><strong>Total: $${p.total || 0}</strong></div>
+      <div class="t-sub">Pago: ${p.metodoPago === "tarjeta" ? "Tarjeta" : "Efectivo"}</div>
+      ${cuponHtml}
+      <div class="t-puntos">✨ Programa de puntos: sumás 1 punto por cada $1 gastado. Con 5.000 puntos o más, tenés 10% de descuento en tu próxima compra. Registrate con tu nombre y teléfono en nuestra web para empezar a sumar.</div>
+    `;
+    window.print();
   };
 
   // ---------- Cupones de descuento (idéntico al panel del encargado) ----------
