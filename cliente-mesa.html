@@ -169,6 +169,10 @@
   @keyframes brilloBarraPedido { 0% { background-position: 0% 0; } 100% { background-position: -220% 0; } }
   .marca-etapa { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,0.28); z-index: 2; }
   .texto-etapa { font-size: 13px; font-weight: 600; }
+  .btn-confirmar-llego {
+    width: 100%; margin-top: 10px; padding: 10px; border-radius: 10px; border: none;
+    background: var(--accent); color: #fff; font-weight: 700; font-size: 13px;
+  }
 
   .categorias {
     display: flex; gap: 8px; padding: 14px 16px 4px;
@@ -618,14 +622,20 @@
 </div>
 
 <div class="aviso-full verde" id="avisoListo">
-  <div class="emoji-aviso">🍽️</div>
-  <div class="titulo-aviso">¡Tu pedido ya está yendo a tu mesa!</div>
-  <div class="sub-aviso">Buen provecho.</div>
+  <div class="emoji-aviso" id="avisoListoEmoji">🍽️</div>
+  <div class="titulo-aviso" id="avisoListoTitulo">¡Tu pedido ya está yendo a tu mesa!</div>
+  <div class="sub-aviso" id="avisoListoSub">Buen provecho.</div>
+</div>
+
+<div class="aviso-full verde" id="avisoEnCamino">
+  <div class="emoji-aviso">🛵</div>
+  <div class="titulo-aviso">¡Tu pedido salió en camino!</div>
+  <div class="sub-aviso">Ya está yendo para tu dirección.</div>
 </div>
 
 <div class="aviso-full verde" id="avisoEntregado">
   <div class="emoji-aviso">🍽️</div>
-  <div class="titulo-aviso">Recibiste tu pedido</div>
+  <div class="titulo-aviso" id="avisoEntregadoTitulo">Recibiste tu pedido</div>
   <div class="sub-aviso">¡Buen provecho!</div>
 </div>
 
@@ -724,6 +734,12 @@
         ? `🛵 Entrega: ${direccionEntrega.calle}${direccionEntrega.barrio ? ", " + direccionEntrega.barrio : ""}`
         : "🛵 DELIVERY";
     }
+    // Los avisos de pantalla completa de "pedido listo" y "pedido entregado" dicen
+    // cosas de mesa/mozo que no aplican al delivery: les cambiamos el texto.
+    document.getElementById("avisoListoEmoji").textContent = "👨‍🍳";
+    document.getElementById("avisoListoTitulo").textContent = "¡Tu pedido está listo!";
+    document.getElementById("avisoListoSub").textContent = "En breve sale en camino hacia tu dirección.";
+    document.getElementById("avisoEntregadoTitulo").textContent = "¡Tu pedido llegó!";
   }
 
   // ---------- Cliente registrado / descuento ----------
@@ -1899,7 +1915,8 @@
   const ETAPAS = [
     { clave: "nuevo", texto: "Pedido enviado" },
     { clave: "en_cocina", texto: "Se está preparando tu pedido" },
-    { clave: "listo", texto: "Listo, va camino a tu mesa" },
+    { clave: "listo", texto: esDelivery ? "Listo, en breve sale en camino" : "Listo, va camino a tu mesa" },
+    { clave: "en_camino", texto: "Salió en camino hacia tu dirección" },
     { clave: "entregado", texto: "Entregado — ¡buen provecho!" }
   ];
   function indiceEtapa(estado) { return Math.max(0, ETAPAS.findIndex(e => e.clave === estado)); }
@@ -1919,16 +1936,33 @@
     // Se agrega en cuanto se conoce el estado real por el listener de abajo.
   }
 
+  // El cliente de delivery puede confirmar él mismo que el pedido llegó, sin
+  // esperar a que el encargado lo marque desde panelencargado-delivery.html.
+  window.confirmarLlegadaPedido = async function (id) {
+    if (!confirm("¿Confirmás que el pedido ya llegó a tus manos?")) return;
+    try {
+      await updateDoc(doc(db, "eventos", id), { estado: "entregado", tiempoEntregado: serverTimestamp() });
+      showToast("¡Gracias! Avisamos que tu pedido llegó 🛵");
+    } catch (e) {
+      console.error(e);
+      showToast("No se pudo confirmar. Probá de nuevo.", true);
+    }
+  };
+
   function renderMisPedidos() {
     const activos = Object.entries(misPedidosEstado).filter(([id, p]) => p.estado !== "entregado");
     if (activos.length === 0) { misPedidosEl.innerHTML = ""; return; }
     misPedidosEl.innerHTML = activos.map(([id, p]) => {
       const idx = indiceEtapa(p.estado);
       const pct = Math.max(10, Math.round((idx / (ETAPAS.length - 1)) * 100));
+      const btnLlegoHtml = (esDelivery && p.estado === "en_camino")
+        ? `<button type="button" class="btn-confirmar-llego" onclick="confirmarLlegadaPedido('${id}')">✅ Ya me llegó el pedido</button>`
+        : "";
       return `<div class="pedido-progreso">
         <div class="titulo-prog"><span>Tu pedido</span><span>$${p.total}</span></div>
         <div class="barra-etapas"><div class="barra-fill" style="width:${pct}%"></div>${marcasEtapasHtml}</div>
         <div class="texto-etapa">${ETAPAS[idx].texto}</div>
+        ${btnLlegoHtml}
       </div>`;
     }).join("");
   }
@@ -1966,7 +2000,8 @@
       if (estadoAnterior !== data.estado) {
         if (estadoAnterior === "nuevo" && data.estado === "en_cocina") mostrarAvisoTemporal("avisoCocina");
         else if (estadoAnterior === "en_cocina" && data.estado === "listo") mostrarAvisoTemporal("avisoListo");
-        else if ((estadoAnterior === "nuevo" || estadoAnterior === "en_cocina" || estadoAnterior === "listo") && data.estado === "entregado") mostrarAvisoTemporal("avisoEntregado");
+        else if (estadoAnterior === "listo" && data.estado === "en_camino") mostrarAvisoTemporal("avisoEnCamino");
+        else if ((estadoAnterior === "nuevo" || estadoAnterior === "en_cocina" || estadoAnterior === "listo" || estadoAnterior === "en_camino") && data.estado === "entregado") mostrarAvisoTemporal("avisoEntregado");
         estadosConocidos[id] = data.estado;
       }
     });
