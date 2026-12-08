@@ -729,7 +729,7 @@
 
       let botonAccionHtml = "";
       if (ev.estado === "nuevo") {
-        botonAccionHtml = `<button class="btn-iniciar" data-id="${ev.id}" data-col="${ev._col}" data-accion="iniciar">Iniciar en cocina (M ${ev.mesa})</button>`;
+        botonAccionHtml = `<button class="btn-iniciar" data-id="${ev.id}" data-col="${ev._col}" data-accion="iniciar">Iniciar en cocina (${ev.esDelivery ? "Delivery" : "M " + ev.mesa})</button>`;
       } else if (ev.estado === "en_cocina") {
         // El botón de "Pedido listo" está siempre visible mientras se cocina,
         // pero empieza apagado: se habilita recién cuando TODOS los platos
@@ -737,7 +737,7 @@
         // mudo ni lo bloqueamos con el atributo "disabled" (eso evitaría que
         // dispare el click): en cambio avisamos con un mensaje qué falta.
         const todosLosPlatosListos = itemsCocina.length > 0 && itemsCocina.every(({ it }) => it.listoCocina === true);
-        botonAccionHtml = `<button class="btn-listo${todosLosPlatosListos ? "" : " apagado"}" data-id="${ev.id}" data-col="${ev._col}" data-accion="finalizar">${todosLosPlatosListos ? "✅ Pedido listo (M " + ev.mesa + ")" : "Marcá todos los platos para finalizar"}</button>`;
+        botonAccionHtml = `<button class="btn-listo${todosLosPlatosListos ? "" : " apagado"}" data-id="${ev.id}" data-col="${ev._col}" data-accion="finalizar">${todosLosPlatosListos ? "✅ Pedido listo (" + (ev.esDelivery ? "Delivery" : "M " + ev.mesa) + ")" : "Marcá todos los platos para finalizar"}</button>`;
       }
       const botonHtml = `<div class="btns"><button class="btn-imprimir" data-id-print="${ev.id}" type="button" title="Imprimir ticket">🖨️</button>${botonAccionHtml}</div>`;
       const pistaMarcadoHtml = ev.estado === "en_cocina"
@@ -749,7 +749,7 @@
       return `
         <div class="columna-pedido timer-${color}${ev.apurado ? " apurado" : ""}" data-id="${ev.id}">
           <div class="pedido-header">
-            <span class="mesa-titulo">Mesa ${ev.mesa}</span>
+            <span class="mesa-titulo">${ev.esDelivery ? "🛵 Delivery" : "Mesa " + ev.mesa}</span>
             <span class="timer" data-timer="${ev.id}">${formatearTiempo(minutos)}</span>
           </div>
           <span class="estado-pill ${ev.estado}">${estadoTexto}</span>
@@ -866,7 +866,8 @@
       <div class="t-center t-titulo">Lo de Silverio</div>
       <div class="t-center t-sub">COCINA</div>
       <hr>
-      <div><strong>Mesa ${ev.mesa}</strong></div>
+      <div><strong>${ev.esDelivery ? "🛵 Delivery" + (ev.nombreCliente ? " - " + ev.nombreCliente : "") : "Mesa " + ev.mesa}</strong></div>
+      ${ev.esDelivery && ev.direccion ? `<div class="t-sub">${ev.direccion}</div>` : ""}
       <div class="t-sub">${fechaHora}</div>
       ${ev.apurado ? `<div class="t-apuro">⚡ APURAR</div>` : ""}
       <hr>

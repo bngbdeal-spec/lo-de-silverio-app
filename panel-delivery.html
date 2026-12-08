@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Panel de Delivery - Demo Restaurante 1</title>
+<style>
+  :root {
+    --bg: #ede4d3; --card: #f7f1e4; --card2: #f1e7d6; --accent: #a9763f; --text: #1c1a16; --text-dim: #6b6256;
+    --green: #4caf50; --red: #c0392b; --blue: #3d6fa8; --violeta: #7a5ba6; --amarillo: #b5891f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 16px; padding-bottom: 60px; }
+  header { position: relative; text-align: center; margin-bottom: 20px; }
+  header h1 { font-size: 25px; font-weight: 700; }
+  header .sub { font-size: 15px; color: var(--text-dim); margin-top: 5px; }
+  .btn-menu-sesion {
+    position: absolute; top: 0; right: 0; width: 34px; height: 34px; border-radius: 50%;
+    border: none; background: var(--text); color: var(--card); font-size: 16px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .menu-sesion {
+    display: none; flex-direction: column; position: absolute; top: 40px; right: 0; z-index: 40;
+    background: var(--card); border: 1px solid var(--text-dim); border-radius: 12px;
+    padding: 8px; min-width: 170px; box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  }
+  .menu-sesion.show { display: flex; }
+  .menu-sesion button {
+    background: transparent; border: none; color: var(--text); font-size: 13px; font-weight: 600;
+    padding: 10px 12px; border-radius: 8px; text-align: left; cursor: pointer;
+  }
+  .menu-sesion button:active { background: rgba(0,0,0,0.06); }
+  .menu-sesion button.flash-red { background: rgba(192,57,43,0.18); color: var(--red); }
+
+  .contenedor { max-width: 900px; margin: 0 auto; }
+
+  button { transition: transform 0.1s ease; }
+  button:active { transform: scale(0.96); }
+
+  /* Login (igual que panel del encargado) */
+  .login-box { max-width: 360px; margin: 60px auto; background: var(--card); border-radius: 16px; padding: 24px; }
+  .login-box h2 { font-size: 18px; margin-bottom: 16px; text-align: center; }
+  .login-box input {
+    width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 10px; border: 1px solid #4a3f38;
+    background: var(--card2); color: var(--text); font-size: 14px;
+  }
+  .campo-password { position: relative; }
+  .campo-password input { padding-right: 42px; margin-bottom: 0; }
+  .campo-password .ojito {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    cursor: pointer; color: var(--text-dim); font-size: 16px; user-select: none;
+  }
+  .login-box button.btn-ingresar {
+    width: 100%; padding: 12px; border-radius: 10px; border: 2px solid transparent; background: var(--accent);
+    color: var(--text); font-weight: 700; font-size: 14px; margin-top: 10px; transition: box-shadow 0.2s ease, transform 0.1s ease;
+  }
+  .login-box button.btn-ingresar.flash-ok { box-shadow: 0 0 0 3px var(--green); }
+  .login-error { color: var(--red); font-size: 13px; margin-top: 8px; text-align: center; display: none; }
+  .login-error.show { display: block; }
+  .login-olvide { display: block; width: 100%; text-align: center; margin-top: 12px; background: none; border: none; color: var(--accent); font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .login-reset-ok { color: var(--green); font-size: 13px; margin-top: 8px; text-align: center; display: none; }
+  .login-reset-ok.show { display: block; }
+
+  .panel { display: none; }
+  .panel.show { display: block; }
+
+  .top-bar { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+  .top-bar .botones-der { display: flex; gap: 10px; align-items: center; }
+  .icono-cupones-btn {
+    width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; font-size: 18px;
+  }
+  .btn-nuevo-pedido {
+    height: 40px; padding: 0 16px; border-radius: 8px; border: none; background: var(--accent); color: #fff;
+    font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+  }
+
+  .lista-pedidos { display: flex; flex-direction: column; gap: 12px; }
+  .pedido-tarjeta { background: var(--card); border-radius: 14px; padding: 14px 16px; border-left: 6px solid var(--text-dim); }
+  .pedido-tarjeta.estado-nuevo, .pedido-tarjeta.estado-en_cocina { border-left-color: var(--amarillo); }
+  .pedido-tarjeta.estado-listo { border-left-color: var(--blue); }
+  .pedido-tarjeta.estado-en_camino { border-left-color: var(--violeta); }
+  .pedido-tarjeta.estado-entregado { border-left-color: var(--green); opacity: 0.75; }
+  .pedido-tarjeta.estado-cancelado { border-left-color: var(--red); opacity: 0.6; }
+  .pedido-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .pedido-cliente { font-weight: 700; font-size: 14.5px; }
+  .pedido-hora { font-size: 11.5px; color: var(--text-dim); }
+  .pedido-estado-pill { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: var(--card2); color: var(--text-dim); }
+  .pedido-estado-pill.en-cocina, .pedido-estado-pill.nuevo { background: rgba(181,137,31,0.2); color: var(--amarillo); }
+  .pedido-estado-pill.listo { background: rgba(61,111,168,0.2); color: var(--blue); }
+  .pedido-estado-pill.en_camino { background: rgba(122,91,166,0.2); color: var(--violeta); }
+  .pedido-estado-pill.entregado { background: rgba(76,175,80,0.2); color: var(--green); }
+  .pedido-estado-pill.cancelado { background: rgba(192,57,43,0.2); color: var(--red); }
+  .pedido-datos { font-size: 12.5px; color: var(--text); line-height: 1.6; margin-bottom: 10px; }
+  .pedido-datos b { color: var(--text-dim); font-weight: 600; }
+  .pedido-detalle-items { font-size: 12px; color: var(--text-dim); margin-bottom: 10px; }
+  .pedido-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pedido-acciones button {
+    padding: 8px 12px; border-radius: 8px; border: none; font-size: 12.5px; font-weight: 700; color: #fff;
+  }
+  .btn-en-camino { background: var(--violeta); }
+  .btn-entregado { background: var(--green); }
+  .btn-cancelar-pedido { background: transparent; border: 1px solid var(--red) !important; color: var(--red) !important; }
+  .lista-vacia { text-align: center; color: var(--text-dim); font-size: 13px; padding: 30px 0; }
+
+  /* Modales (base compartida) */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+  .modal-overlay.show { display: flex; }
+  .modal-box { background: var(--card); border-radius: 16px; padding: 22px; max-width: 440px; width: 100%; max-height: 88vh; overflow-y: auto; }
+  .modal-box h3 { font-size: 16px; margin-bottom: 10px; }
+  .modal-botones { display: flex; gap: 10px; justify-content: space-between; align-items: stretch; flex-wrap: wrap; margin-top: 14px; }
+  .modal-botones button {
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; min-height: 34px; color: var(--text);
+  }
+  .modal-cancelar { background: transparent; border: 1px solid var(--text-dim); flex: 0 0 auto; }
+
+  /* Cupones (idéntico al panel del encargado) */
+  .cupones-lista { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; margin-bottom: 16px; }
+  .cupon-fila { display: flex; align-items: center; gap: 10px; background: var(--card2); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; flex-wrap: wrap; }
+  .cupon-fila .cupon-codigo { font-weight: 700; flex: none; }
+  .cupon-fila .cupon-detalle { color: var(--text-dim); flex: 1; min-width: 140px; }
+  .cupon-fila .cupon-estado { flex: none; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .cupon-fila .cupon-estado.on { background: rgba(46,125,50,0.2); color: #4caf50; }
+  .cupon-fila .cupon-estado.off { background: rgba(192,57,43,0.2); color: #e57373; }
+  .cupon-fila button { flex: none; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--text-dim); background: transparent; color: var(--text); font-size: 11.5px; }
+  .cupones-vacio { font-size: 12.5px; color: var(--text-dim); padding: 8px 0; }
+  .cupon-form { display: flex; flex-direction: column; gap: 10px; background: var(--card2); border-radius: 10px; padding: 14px; }
+  .cupon-form .fila-doble { display: flex; gap: 10px; flex-wrap: wrap; }
+  .cupon-form label { font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 140px; }
+  .cupon-form input, .cupon-form textarea, .cupon-form select { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); background: var(--card); color: var(--text); font-size: 13px; font-family: inherit; resize: vertical; }
+  .cupon-form .nota { font-size: 11.5px; color: var(--text-dim); }
+  .btn-crear-cupon { padding: 10px 14px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; align-self: flex-start; }
+  .btn-crear-cupon:active { transform: scale(0.98); }
+  .cupon-aviso-tels { display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; background: rgba(192,57,43,0.1); border: 1px solid rgba(192,57,43,0.35); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; color: #e57373; }
+  .cupon-aviso-tels.hidden-step { display: none; }
+  .cupon-check-todos { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); }
+
+  /* Form de nuevo pedido manual */
+  .pedido-form { display: flex; flex-direction: column; gap: 10px; }
+  .pedido-form label { font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
+  .pedido-form input, .pedido-form textarea, .pedido-form select {
+    padding: 9px 10px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.15); background: var(--card2); color: var(--text);
+    font-size: 13.5px; font-family: inherit;
+  }
+  .pedido-form .fila-doble { display: flex; gap: 10px; flex-wrap: wrap; }
+  .pedido-form .fila-doble > label { flex: 1; min-width: 130px; }
+  .btn-crear-pedido { padding: 11px 14px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 13.5px; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="login-box" id="loginBox">
+  <h2>Panel de Delivery</h2>
+  <input type="email" id="loginEmail" placeholder="Email" />
+  <div class="campo-password">
+    <input type="password" id="loginPassword" placeholder="Contraseña" />
+    <span class="ojito" id="togglePassword">👁</span>
+  </div>
+  <button class="btn-ingresar" id="btnIngresar" onclick="intentarLogin()">Ingresar</button>
+  <div class="login-error" id="loginError">Email o contraseña incorrectos.</div>
+  <div class="login-reset-ok" id="loginResetOk">Te enviamos un mail para elegir una nueva contraseña.</div>
+  <button type="button" class="login-olvide" id="btnOlvideClave" onclick="enviarResetPassword()">¿Olvidaste tu contraseña?</button>
+</div>
+
+<div class="panel" id="panelPrincipal">
+  <div class="contenedor">
+    <header>
+      <button class="btn-menu-sesion" onclick="toggleMenuSesionEncargado()">☰</button>
+      <div class="menu-sesion" id="menuSesionEncargado">
+        <button class="logout-btn" onclick="cerrarSesion()">Cerrar sesión</button>
+      </div>
+      <h1>Panel de Delivery</h1>
+      <div class="sub">Demo Restaurante 1</div>
+    </header>
+
+    <div class="top-bar">
+      <div class="botones-der">
+        <button class="icono-cupones-btn" onclick="abrirModalCupones()" title="Cupones de descuento">🎟️</button>
+        <button class="btn-nuevo-pedido" onclick="abrirModalNuevoPedido()">➕ Nuevo pedido</button>
+      </div>
+    </div>
+
+    <div class="lista-pedidos" id="listaPedidosDelivery">
+      <div class="lista-vacia">Cargando pedidos…</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: nuevo pedido manual -->
+<div class="modal-overlay" id="modalNuevoPedido">
+  <div class="modal-box">
+    <h3>Nuevo pedido de delivery</h3>
+    <div class="pedido-form">
+      <label>Nombre del cliente
+        <input type="text" id="npNombre" placeholder="Ej: Juan Pérez" />
+      </label>
+      <div class="fila-doble">
+        <label>Teléfono
+          <input type="text" id="npTelefono" placeholder="Ej: 098123456" />
+        </label>
+        <label>Método de pago
+          <select id="npMetodoPago">
+            <option value="efectivo">Efectivo</option>
+            <option value="tarjeta">Tarjeta</option>
+          </select>
+        </label>
+      </div>
+      <label>Dirección de entrega
+        <input type="text" id="npDireccion" placeholder="Calle, número, barrio" />
+      </label>
+      <label>Referencia (opcional)
+        <input type="text" id="npReferencia" placeholder="Ej: Portón negro, timbre 2" />
+      </label>
+      <label>Detalle del pedido
+        <textarea id="npDetalle" rows="3" placeholder="Ej: 1 pizza muzzarella, 1 Coca 1.5L"></textarea>
+      </label>
+      <label>Total a cobrar ($)
+        <input type="number" id="npTotal" min="0" step="1" placeholder="0" />
+      </label>
+    </div>
+    <div class="modal-botones">
+      <button class="modal-cancelar" onclick="cerrarModalNuevoPedido()">Cancelar</button>
+      <button class="btn-crear-pedido" onclick="crearPedidoManual()">Enviar a cocina</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: cupones (idéntico al del encargado, misma colección "cupones") -->
+<div class="modal-overlay" id="modalCupones">
+  <div class="modal-box">
+    <h3>Cupones de descuento</h3>
+    <div class="cupones-lista" id="cuponesLista">
+      <div class="cupones-vacio">Cargando cupones…</div>
+    </div>
+    <div class="cupon-form">
+      <div class="fila-doble">
+        <label>Código
+          <input type="text" id="cfCodigo" maxlength="20" placeholder="Ej: VOLVE15" />
+        </label>
+        <label>Descuento (%)
+          <input type="number" id="cfDescuento" min="1" max="90" value="15" />
+        </label>
+      </div>
+      <label class="cupon-check-todos">
+        <input type="checkbox" id="cfParaTodos" onchange="toggleCfTelefono()" /> Cupón para todos los clientes (no para uno en particular)
+      </label>
+      <div class="fila-doble">
+        <label id="cfTelefonoWrap" style="flex-basis: 100%;">Teléfono(s) del cliente
+          <textarea id="cfTelefono" rows="2" placeholder="Ej: 098123456, 099123456 (podés pegar varios separados por coma o ;)"></textarea>
+        </label>
+      </div>
+      <div class="fila-doble">
+        <label>Usos máximos (opcional)
+          <input type="number" id="cfUsosMax" min="1" placeholder="Sin límite" />
+        </label>
+        <label>Validez (días)
+          <input type="number" id="cfDias" min="1" value="14" />
+        </label>
+      </div>
+      <div class="cupon-aviso-tels hidden-step" id="cfAvisoTels"></div>
+      <div class="nota">Tildando "para todos" el cupón sirve para cualquier cliente que lo escriba. Sin tildar, cargá uno o varios teléfonos (separados por coma o ;, podés pegar una lista copiada del Excel) y el cupón queda personal para esos clientes. La validez se cuenta desde que lo creás acá.</div>
+      <button type="button" class="btn-crear-cupon" onclick="crearCupon()">Crear cupón</button>
+    </div>
+    <div class="modal-botones">
+      <button class="modal-cancelar" onclick="cerrarModalCupones()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import {
+    getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import {
+    getFirestore, collection, getDocs, addDoc, doc, serverTimestamp, Timestamp, onSnapshot,
+    setDoc, getDoc, updateDoc, query, orderBy
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyD7nKg5zvfWZHMyF0M2TWRmzIuDRSTKpYs",
+    authDomain: "fir-restaurante-1.firebaseapp.com",
+    projectId: "fir-restaurante-1",
+    storageBucket: "fir-restaurante-1.firebasestorage.app",
+    messagingSenderId: "817730640926",
+    appId: "1:817730640926:web:99a7afbb89088d2db5a20f"
+  };
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // ---------- Login (mismo usuario/contraseña que el panel del encargado) ----------
+  window.intentarLogin = async function () {
+    const btn = document.getElementById("btnIngresar");
+    btn.classList.add("flash-ok");
+    setTimeout(() => btn.classList.remove("flash-ok"), 250);
+
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value;
+    document.getElementById("loginError").classList.remove("show");
+    document.getElementById("loginResetOk").classList.remove("show");
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (e) {
+      document.getElementById("loginError").textContent = "Email o contraseña incorrectos.";
+      document.getElementById("loginError").classList.add("show");
+      console.error(e);
+    }
+  };
+
+  window.enviarResetPassword = async function () {
+    const email = document.getElementById("loginEmail").value.trim();
+    document.getElementById("loginError").classList.remove("show");
+    document.getElementById("loginResetOk").classList.remove("show");
+    if (!email) {
+      document.getElementById("loginError").textContent = "Escribí tu email arriba y volvé a tocar \"¿Olvidaste tu contraseña?\".";
+      document.getElementById("loginError").classList.add("show");
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      document.getElementById("loginResetOk").classList.add("show");
+    } catch (e) {
+      document.getElementById("loginError").textContent = "No pudimos enviar el mail. Revisá que el email esté bien escrito.";
+      document.getElementById("loginError").classList.add("show");
+      console.error(e);
+    }
+  };
+
+  window.toggleMenuSesionEncargado = function () {
+    document.getElementById("menuSesionEncargado").classList.toggle("show");
+  };
+  document.addEventListener("click", (e) => {
+    const menu = document.getElementById("menuSesionEncargado");
+    const btn = document.querySelector(".btn-menu-sesion");
+    if (menu && !menu.contains(e.target) && e.target !== btn) menu.classList.remove("show");
+  });
+
+  window.cerrarSesion = function () {
+    const btn = document.querySelector(".logout-btn");
+    btn.classList.add("flash-red");
+    setTimeout(() => { signOut(auth); }, 300);
+  };
+
+  ["loginEmail", "loginPassword"].forEach(id => {
+    document.getElementById(id).addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); window.intentarLogin(); }
+    });
+  });
+
+  document.getElementById("togglePassword").addEventListener("click", () => {
+    const campo = document.getElementById("loginPassword");
+    const icono = document.getElementById("togglePassword");
+    if (campo.type === "password") { campo.type = "text"; icono.textContent = "🙈"; }
+    else { campo.type = "password"; icono.textContent = "👁"; }
+  });
+
+  let unsubPedidos = null;
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      document.getElementById("loginBox").style.display = "none";
+      document.getElementById("panelPrincipal").classList.add("show");
+      document.querySelector(".logout-btn").classList.remove("flash-red");
+      inicializarPanel();
+    } else {
+      document.getElementById("loginBox").style.display = "block";
+      document.getElementById("panelPrincipal").classList.remove("show");
+      if (unsubPedidos) { unsubPedidos(); unsubPedidos = null; }
+    }
+  });
+
+  function inicializarPanel() {
+    if (unsubPedidos) return; // ya está escuchando
+    const q = query(collection(db, "eventos"), orderBy("creado", "desc"));
+    unsubPedidos = onSnapshot(q, (snapshot) => {
+      const pedidos = [];
+      snapshot.forEach(docSnap => {
+        const data = docSnap.data();
+        if (data.tipo === "pedido" && data.esDelivery === true) {
+          pedidos.push({ id: docSnap.id, ...data });
+        }
+      });
+      renderizarPedidosDelivery(pedidos);
+    });
+    cargarCupones();
+  }
+
+  // ---------- Pedidos de delivery ----------
+  function fmtHora(ts) {
+    if (!ts || !ts.seconds) return "";
+    const d = new Date(ts.seconds * 1000);
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  function textoEstado(estado) {
+    switch (estado) {
+      case "nuevo": return "Nuevo";
+      case "en_cocina": return "En cocina";
+      case "listo": return "Listo para salir";
+      case "en_camino": return "En camino";
+      case "entregado": return "Entregado";
+      case "cancelado": return "Cancelado";
+      default: return estado || "";
+    }
+  }
+  function claseEstado(estado) {
+    return estado === "en_cocina" ? "en-cocina" : estado;
+  }
+  function renderizarPedidosDelivery(pedidos) {
+    const cont = document.getElementById("listaPedidosDelivery");
+    if (pedidos.length === 0) {
+      cont.innerHTML = `<div class="lista-vacia">Todavía no hay pedidos de delivery.</div>`;
+      return;
+    }
+    cont.innerHTML = pedidos.map(p => {
+      const detalleItems = Array.isArray(p.items) && p.items.length
+        ? p.items.map(it => `${it.cantidad}x ${it.nombre}`).join(" · ")
+        : "";
+      let acciones = "";
+      if (p.estado === "listo") {
+        acciones = `<button class="btn-en-camino" onclick="avanzarEstadoPedido('${p.id}', 'en_camino')">🛵 Marcar en camino</button>`;
+      } else if (p.estado === "en_camino") {
+        acciones = `<button class="btn-entregado" onclick="avanzarEstadoPedido('${p.id}', 'entregado')">✅ Marcar entregado</button>`;
+      }
+      if (p.estado !== "entregado" && p.estado !== "cancelado") {
+        acciones += `<button class="btn-cancelar-pedido" onclick="cancelarPedidoDelivery('${p.id}')">Cancelar</button>`;
+      }
+      return `
+        <div class="pedido-tarjeta estado-${p.estado}">
+          <div class="pedido-cabecera">
+            <span class="pedido-cliente">${p.nombreCliente || "Sin nombre"}</span>
+            <span class="pedido-estado-pill ${claseEstado(p.estado)}">${textoEstado(p.estado)}</span>
+          </div>
+          <div class="pedido-datos">
+            <div><b>Tel:</b> ${p.telefonoEntrega || "-"}</div>
+            <div><b>Dirección:</b> ${p.direccion || "-"}</div>
+            ${p.referencia ? `<div><b>Referencia:</b> ${p.referencia}</div>` : ""}
+            <div><b>Pago:</b> ${p.metodoPago === "tarjeta" ? "Tarjeta" : "Efectivo"} ${p.cuponCodigo ? ` · Cupón ${p.cuponCodigo}` : ""}</div>
+            <div><b>Total:</b> $${p.total || 0}</div>
+            <div class="pedido-hora">${fmtHora(p.creado)}${p.origen === "manual" ? " · cargado a mano" : " · pedido por la app"}</div>
+          </div>
+          ${detalleItems ? `<div class="pedido-detalle-items">${detalleItems}</div>` : ""}
+          <div class="pedido-acciones">${acciones}</div>
+        </div>`;
+    }).join("");
+  }
+  window.avanzarEstadoPedido = async function (id, nuevoEstado) {
+    try {
+      await updateDoc(doc(db, "eventos", id), { estado: nuevoEstado });
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo actualizar el estado del pedido.");
+    }
+  };
+  window.cancelarPedidoDelivery = async function (id) {
+    if (!confirm("¿Cancelar este pedido de delivery?")) return;
+    try {
+      await updateDoc(doc(db, "eventos", id), { estado: "cancelado" });
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo cancelar el pedido.");
+    }
+  };
+
+  // ---------- Nuevo pedido manual ----------
+  window.abrirModalNuevoPedido = function () {
+    document.getElementById("modalNuevoPedido").classList.add("show");
+  };
+  window.cerrarModalNuevoPedido = function () {
+    document.getElementById("modalNuevoPedido").classList.remove("show");
+  };
+  window.crearPedidoManual = async function () {
+    const nombre = document.getElementById("npNombre").value.trim();
+    const telefono = document.getElementById("npTelefono").value.trim();
+    const direccion = document.getElementById("npDireccion").value.trim();
+    const referencia = document.getElementById("npReferencia").value.trim();
+    const detalle = document.getElementById("npDetalle").value.trim();
+    const metodoPago = document.getElementById("npMetodoPago").value;
+    const total = parseFloat(document.getElementById("npTotal").value);
+    if (!nombre) { alert("Ingresá el nombre del cliente."); return; }
+    if (!direccion) { alert("Ingresá la dirección de entrega."); return; }
+    if (!detalle) { alert("Ingresá el detalle del pedido."); return; }
+    if (isNaN(total) || total < 0) { alert("Ingresá un total válido."); return; }
+    try {
+      await addDoc(collection(db, "eventos"), {
+        tipo: "pedido",
+        esDelivery: true,
+        origen: "manual",
+        mesa: "Delivery",
+        nombreCliente: nombre,
+        telefonoEntrega: telefono || null,
+        direccion: direccion,
+        referencia: referencia || null,
+        items: [{ nombre: detalle, cantidad: 1, listoCocina: false }],
+        total: total,
+        metodoPago: metodoPago,
+        estado: "nuevo",
+        creado: serverTimestamp()
+      });
+      document.getElementById("npNombre").value = "";
+      document.getElementById("npTelefono").value = "";
+      document.getElementById("npDireccion").value = "";
+      document.getElementById("npReferencia").value = "";
+      document.getElementById("npDetalle").value = "";
+      document.getElementById("npTotal").value = "";
+      cerrarModalNuevoPedido();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo crear el pedido. Probá de nuevo.");
+    }
+  };
+
+  // ---------- Cupones de descuento (idéntico al panel del encargado) ----------
+  let cuponesCacheActual = [];
+  function fmtFechaHora(ts) {
+    if (!ts || !ts.seconds) return "";
+    const d = new Date(ts.seconds * 1000);
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  }
+  function telefonosDeCupon(c) {
+    if (Array.isArray(c.telefonos) && c.telefonos.length) return c.telefonos;
+    if (c.telefono) return [c.telefono];
+    return null;
+  }
+  async function cargarCupones() {
+    const lista = document.getElementById("cuponesLista");
+    lista.innerHTML = `<div class="cupones-vacio">Cargando cupones…</div>`;
+    try {
+      const snap = await getDocs(collection(db, "cupones"));
+      const cupones = snap.docs.map(d => ({ codigo: d.id, ...d.data() }));
+      cuponesCacheActual = cupones;
+      if (cupones.length === 0) {
+        lista.innerHTML = `<div class="cupones-vacio">Todavía no creaste ningún cupón.</div>`;
+        return;
+      }
+      cupones.sort((a, b) => (b.creado?.seconds || 0) - (a.creado?.seconds || 0));
+      const ahoraSeg = Date.now() / 1000;
+      lista.innerHTML = cupones.map(c => {
+        const vencido = c.expira && c.expira.seconds && c.expira.seconds < ahoraSeg;
+        const activo = c.activo === true && !vencido;
+        const partes = [`${Math.round((c.descuentoPorcentaje || 0) * 100)}% off`];
+        const tels = telefonosDeCupon(c);
+        if (tels && tels.length) partes.push(`solo para ${tels.join(", ")}`);
+        if (c.usosMaximos) partes.push(`${c.usosActuales || 0}/${c.usosMaximos} usos`);
+        if (c.expira) partes.push(vencido ? `venció el ${fmtFechaHora(c.expira)}` : `vence el ${fmtFechaHora(c.expira)}`);
+        return `<div class="cupon-fila">
+          <span class="cupon-codigo">${c.codigo}</span>
+          <span class="cupon-detalle">${partes.join(" · ")}</span>
+          <span class="cupon-estado ${activo ? "on" : "off"}">${vencido ? "Vencido" : (c.activo === true ? "Activo" : "Desactivado")}</span>
+          ${vencido ? "" : `<button type="button" onclick="toggleCuponActivo('${c.codigo}', ${c.activo !== true})">${c.activo === true ? "Desactivar" : "Activar"}</button>`}
+        </div>`;
+      }).join("");
+    } catch (e) {
+      console.error(e);
+      lista.innerHTML = `<div class="cupones-vacio">No se pudieron cargar los cupones.</div>`;
+    }
+  }
+  window.abrirModalCupones = function () {
+    document.getElementById("modalCupones").classList.add("show");
+    cargarCupones();
+  };
+  window.cerrarModalCupones = function () {
+    document.getElementById("modalCupones").classList.remove("show");
+  };
+  window.toggleCuponActivo = async function (codigo, nuevoEstado) {
+    try {
+      await updateDoc(doc(db, "cupones", codigo), { activo: nuevoEstado });
+      cargarCupones();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo actualizar el cupón.");
+    }
+  };
+  window.toggleCfTelefono = function () {
+    const marcado = document.getElementById("cfParaTodos").checked;
+    document.getElementById("cfTelefonoWrap").style.display = marcado ? "none" : "";
+    if (marcado) document.getElementById("cfTelefono").value = "";
+    const aviso = document.getElementById("cfAvisoTels");
+    aviso.classList.add("hidden-step");
+    aviso.innerHTML = "";
+  };
+  window.crearCupon = async function () {
+    const codigo = document.getElementById("cfCodigo").value.trim().toUpperCase();
+    const descuento = parseFloat(document.getElementById("cfDescuento").value);
+    const paraTodos = document.getElementById("cfParaTodos").checked;
+    const telefonosRaw = document.getElementById("cfTelefono").value;
+    const telefonosLista = [...new Set(
+      telefonosRaw.split(/[,;]/).map(t => t.trim()).filter(Boolean)
+    )];
+    const usosMaxInput = document.getElementById("cfUsosMax").value;
+    const usosMaximos = usosMaxInput ? parseInt(usosMaxInput, 10) : null;
+    const dias = parseInt(document.getElementById("cfDias").value, 10);
+    const avisoBox = document.getElementById("cfAvisoTels");
+    avisoBox.classList.add("hidden-step");
+    avisoBox.innerHTML = "";
+    if (!codigo) { alert("Ingresá un código para el cupón."); return; }
+    if (isNaN(descuento) || descuento <= 0 || descuento >= 100) { alert("Ingresá un descuento válido (1 a 99%)."); return; }
+    if (isNaN(dias) || dias < 1) { alert("Ingresá una validez en días válida."); return; }
+    if (!paraTodos && telefonosLista.length === 0) { alert("Ingresá al menos un teléfono, o tildá \"para todos\"."); return; }
+    const telefonosFinal = paraTodos ? null : telefonosLista;
+    if (telefonosFinal) {
+      const ahoraSeg = Date.now() / 1000;
+      const conflictos = [];
+      telefonosFinal.forEach(tel => {
+        const choque = cuponesCacheActual.find(c => {
+          if (c.codigo === codigo) return false;
+          const vencido = c.expira && c.expira.seconds && c.expira.seconds < ahoraSeg;
+          if (c.activo !== true || vencido) return false;
+          const tels = telefonosDeCupon(c);
+          return tels && tels.includes(tel);
+        });
+        if (choque) {
+          conflictos.push(`${tel}: ya tiene el cupón "${choque.codigo}" activo, válido hasta ${fmtFechaHora(choque.expira)}.`);
+        }
+      });
+      if (conflictos.length > 0) {
+        avisoBox.innerHTML = conflictos.map(t => `<div>⚠️ ${t}</div>`).join("");
+        avisoBox.classList.remove("hidden-step");
+        return;
+      }
+    }
+    try {
+      const existente = await getDoc(doc(db, "cupones", codigo));
+      if (existente.exists()) {
+        if (!confirm(`Ya existe un cupón "${codigo}". ¿Querés reemplazarlo?`)) return;
+      }
+      const expiraMs = Date.now() + dias * 86400000;
+      await setDoc(doc(db, "cupones", codigo), {
+        descuentoPorcentaje: descuento / 100,
+        telefonos: telefonosFinal,
+        telefono: telefonosFinal && telefonosFinal.length === 1 ? telefonosFinal[0] : null,
+        usosMaximos: usosMaximos,
+        usosActuales: 0,
+        activo: true,
+        creado: serverTimestamp(),
+        expira: Timestamp.fromMillis(expiraMs),
+        validezDias: dias
+      });
+      document.getElementById("cfCodigo").value = "";
+      document.getElementById("cfTelefono").value = "";
+      document.getElementById("cfUsosMax").value = "";
+      document.getElementById("cfParaTodos").checked = false;
+      toggleCfTelefono();
+      cargarCupones();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo crear el cupón. Probá de nuevo.");
+    }
+  };
+</script>
+</body>
+</html>
