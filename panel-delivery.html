@@ -103,6 +103,23 @@
   .btn-cancelar-pedido { background: transparent; border: 1px solid var(--red) !important; color: var(--red) !important; }
   .lista-vacia { text-align: center; color: var(--text-dim); font-size: 13px; padding: 30px 0; }
 
+  .fila-delivery {
+    background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 14px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0;
+  }
+  .fila-delivery-col {
+    text-align: center; padding: 0 10px; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    border-left: 1px solid rgba(0,0,0,0.12);
+  }
+  .fila-delivery-col:first-child { border-left: none; }
+  .fila-delivery-col .valor { width: 100%; font-size: 20px; font-weight: 800; overflow: hidden; white-space: nowrap; }
+  .fila-delivery-col .etiqueta { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; }
+  @media (max-width: 560px) {
+    .fila-delivery { grid-template-columns: 1fr; gap: 10px; }
+    .fila-delivery-col { border-left: none; border-top: 1px solid rgba(0,0,0,0.12); padding-top: 10px; }
+    .fila-delivery-col:first-child { border-top: none; padding-top: 0; }
+  }
+
   /* Modales (base compartida) */
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
   .modal-overlay.show { display: flex; }
@@ -206,6 +223,21 @@
       <div class="botones-der">
         <button class="icono-cupones-btn" onclick="abrirModalCupones()" title="Cupones de descuento">🎟️</button>
         <button class="btn-nuevo-pedido" onclick="abrirModalNuevoPedido()">➕ Nuevo pedido</button>
+      </div>
+    </div>
+
+    <div class="fila-delivery">
+      <div class="fila-delivery-col">
+        <div class="valor" id="resDeliveryTotal">0</div>
+        <div class="etiqueta">🛵 Pedidos de delivery</div>
+      </div>
+      <div class="fila-delivery-col">
+        <div class="valor" id="resDeliveryPlatoTop">—</div>
+        <div class="etiqueta">🛵 Plato más pedido</div>
+      </div>
+      <div class="fila-delivery-col">
+        <div class="valor" id="resDeliveryCalif">—</div>
+        <div class="etiqueta">🛵 Calificación</div>
       </div>
     </div>
 
@@ -428,6 +460,14 @@
       });
       renderizarPedidosDelivery(pedidos);
     });
+    onSnapshot(collection(db, "resenas"), (snapshot) => {
+      resenasDeliveryCache = [];
+      snapshot.forEach(docSnap => {
+        const data = docSnap.data();
+        if (data.esDelivery === true) resenasDeliveryCache.push(data);
+      });
+      actualizarCalifDelivery();
+    });
     cargarCupones();
   }
 
@@ -452,8 +492,25 @@
     return estado === "en_cocina" ? "en-cocina" : estado;
   }
   let pedidosDeliveryCache = [];
+  function actualizarResumenDelivery(pedidos) {
+    document.getElementById("resDeliveryTotal").textContent = String(pedidos.length);
+    const ventasPorProducto = {};
+    pedidos.forEach(p => (p.items || []).forEach(it => {
+      if (!it.precioUnitario) return; // los pedidos manuales (detalle libre) no tienen precio por ítem
+      ventasPorProducto[it.nombre] = (ventasPorProducto[it.nombre] || 0) + (it.cantidad || 1);
+    }));
+    const topEntradas = Object.entries(ventasPorProducto).sort((a, b) => b[1] - a[1]);
+    document.getElementById("resDeliveryPlatoTop").textContent = topEntradas.length ? topEntradas[0][0] : "—";
+  }
+  let resenasDeliveryCache = [];
+  function actualizarCalifDelivery() {
+    const conEstrellas = resenasDeliveryCache.filter(r => r.estrellas);
+    const prom = conEstrellas.length ? (conEstrellas.reduce((a, r) => a + r.estrellas, 0) / conEstrellas.length) : null;
+    document.getElementById("resDeliveryCalif").textContent = prom === null ? "—" : `${prom.toFixed(1)} ⭐`;
+  }
   function renderizarPedidosDelivery(pedidos) {
     pedidosDeliveryCache = pedidos;
+    actualizarResumenDelivery(pedidos);
     const cont = document.getElementById("listaPedidosDelivery");
     if (pedidos.length === 0) {
       cont.innerHTML = `<div class="lista-vacia">Todavía no hay pedidos de delivery.</div>`;
