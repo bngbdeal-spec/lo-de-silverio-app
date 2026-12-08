@@ -704,9 +704,27 @@
 
   const params = new URLSearchParams(window.location.search);
   const mesa = params.get("mesa") || "1";
+  const esDelivery = params.get("delivery") === "1";
+  // El pedido de delivery arranca en delivery.html (registro/login + elegir
+  // dirección). Si alguien llega acá en modo delivery sin haber pasado por ahí
+  // (por ejemplo, abrió el link directo sin sesión), lo mandamos de vuelta.
+  let direccionEntrega = null;
+  if (esDelivery) {
+    try { direccionEntrega = JSON.parse(localStorage.getItem("direccionDeliverySeleccionada") || "null"); } catch (e) { direccionEntrega = null; }
+  }
   document.getElementById("mesaNum").textContent = mesa;
   const mesaBadgeSplash = document.getElementById("mesaBadgeSplash");
-  if (mesaBadgeSplash) mesaBadgeSplash.textContent = `MESA ${mesa}`;
+  if (mesaBadgeSplash) mesaBadgeSplash.textContent = esDelivery ? "🛵 DELIVERY" : `MESA ${mesa}`;
+  if (esDelivery) {
+    const btnMozo = document.querySelector('.top-actions button[onclick="llamarMozo()"]');
+    if (btnMozo) btnMozo.style.display = "none";
+    const mesaTag = document.querySelector(".mesa-tag");
+    if (mesaTag) {
+      mesaTag.textContent = direccionEntrega
+        ? `🛵 Entrega: ${direccionEntrega.calle}${direccionEntrega.barrio ? ", " + direccionEntrega.barrio : ""}`
+        : "🛵 DELIVERY";
+    }
+  }
 
   // ---------- Cliente registrado / descuento ----------
   // Valor por defecto asumido (no confirmado por el usuario): 10% fijo,
@@ -729,6 +747,12 @@
   let puntosCanjeadosEnEstaVisita = false;
   function telefonoNormalizado(t) { return (t || "").replace(/\D/g, ""); }
   function clienteLogueado() { return !!(clienteSesion && clienteSesion.telefono); }
+  // Si alguien llega a este modo delivery sin pasar por delivery.html (sin
+  // sesión de cliente, o sin una dirección elegida), lo mandamos de vuelta
+  // para que se registre/elija dirección antes de ver el menú.
+  if (esDelivery && (!clienteLogueado() || !direccionEntrega)) {
+    window.location.href = "delivery.html";
+  }
   function guardarClienteSesion() { try { localStorage.setItem("clienteSesion", JSON.stringify(clienteSesion)); } catch (e) {} }
   function aplicarEstadoClienteUI() {
     const banner = document.getElementById("clienteBanner");
@@ -1462,6 +1486,19 @@
       if (clienteLogueado()) {
         payloadPedido.clienteTelefono = clienteSesion.telefono;
       }
+      if (esDelivery) {
+        payloadPedido.esDelivery = true;
+        payloadPedido.origen = "app";
+        payloadPedido.nombreCliente = clienteLogueado() ? clienteSesion.nombre : null;
+        payloadPedido.telefonoEntrega = clienteLogueado() ? clienteSesion.telefono : null;
+        if (direccionEntrega) {
+          payloadPedido.direccion = [direccionEntrega.calle, direccionEntrega.barrio].filter(Boolean).join(", ");
+          payloadPedido.referencia = direccionEntrega.referencia || null;
+          payloadPedido.direccionLat = direccionEntrega.lat || null;
+          payloadPedido.direccionLng = direccionEntrega.lng || null;
+          payloadPedido.direccionEtiqueta = direccionEntrega.etiqueta || null;
+        }
+      }
       const docRef = await addDoc(collection(db, "eventos"), payloadPedido);
       for (const id of Object.keys(carritoSimple)) delete carritoSimple[id];
       carritoComplejo = [];
@@ -1490,7 +1527,12 @@
   // toque "Ya llegó"), este listener detecta que ya no queda ningún llamado
   // pendiente para esta mesa y hace desaparecer el cartel solo, del lado del
   // cliente, sin que haga falta recargar la página.
-  const mozoQuery = query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "mozo"));
+  // En delivery no hay botón de llamar al mozo, así que no hace falta escuchar
+  // esta colección: usamos una query vacía (mesa inexistente) para no sumar
+  // lecturas de más.
+  const mozoQuery = esDelivery
+    ? query(collection(db, "eventos"), where("mesa", "==", "__sin_mozo_delivery__"), where("tipo", "==", "mozo"))
+    : query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "mozo"));
   let mozoYaAvisadoEnCamino = false;
   onSnapshot(mozoQuery, (snapshot) => {
     let pendiente = null;
@@ -1737,14 +1779,24 @@
     if (!metodoPagoElegido) { showToast("Elegí un método de pago", true); return; }
     const { propina, descPuntos, descEfectivo, descCupon, totalACobrar } = calcularTotalesCuenta();
     try {
-      await addDoc(collection(db, "eventos"), {
+      const payloadCuenta = {
         tipo: "cuenta", mesa: mesa, estado: "nuevo", metodoPago: metodoPagoElegido,
         propinaTipo: propinaTipoElegido || "ninguna", propinaMonto: propina,
         totalConsumo: totalConsumidoAcumulado(), descuentoPuntos: descPuntos, descuentoEfectivo: descEfectivo,
         cuponCodigo: cuponAplicado ? cuponAplicado.codigo : null, descuentoCupon: descCupon,
         totalACobrar: totalACobrar, creado: serverTimestamp(),
         clienteTelefono: clienteLogueado() ? clienteSesion.telefono : null
-      });
+      };
+      if (esDelivery) {
+        payloadCuenta.esDelivery = true;
+        payloadCuenta.nombreCliente = clienteLogueado() ? clienteSesion.nombre : null;
+        payloadCuenta.telefonoEntrega = clienteLogueado() ? clienteSesion.telefono : null;
+        if (direccionEntrega) {
+          payloadCuenta.direccion = [direccionEntrega.calle, direccionEntrega.barrio].filter(Boolean).join(", ");
+          payloadCuenta.referencia = direccionEntrega.referencia || null;
+        }
+      }
+      await addDoc(collection(db, "eventos"), payloadCuenta);
       if (cuponAplicado) {
         try {
           const refCupon = doc(db, "cupones", cuponAplicado.codigo);
@@ -1888,7 +1940,12 @@
   // algo" por cada pedido viejo que ya estaba. Solo nos interesa avisar de
   // los que se agregan mientras el cliente ya tiene la página abierta.
   let primeraCargaPedidos = true;
-  const misPedidosQuery = query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "pedido"));
+  // En delivery, varios clientes distintos comparten la misma "mesa" (Delivery),
+  // así que filtramos por su propio teléfono en vez de por mesa para que cada
+  // uno solo vea sus propios pedidos.
+  const misPedidosQuery = (esDelivery && clienteLogueado())
+    ? query(collection(db, "eventos"), where("clienteTelefono", "==", clienteSesion.telefono), where("tipo", "==", "pedido"))
+    : query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "pedido"));
   onSnapshot(misPedidosQuery, (snapshot) => {
     snapshot.forEach((docSnap) => {
       const id = docSnap.id;
@@ -1923,7 +1980,9 @@
   // se pagó): si el cliente cierra sesión antes, se le avisa que va a perder
   // el descuento en lo que falte de este pedido.
   let cuentaYaCerrada = false;
-  const misCuentasQuery = query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "cuenta"));
+  const misCuentasQuery = (esDelivery && clienteLogueado())
+    ? query(collection(db, "eventos"), where("clienteTelefono", "==", clienteSesion.telefono), where("tipo", "==", "cuenta"))
+    : query(collection(db, "eventos"), where("mesa", "==", mesa), where("tipo", "==", "cuenta"));
   onSnapshot(misCuentasQuery, (snapshot) => {
     snapshot.docChanges().forEach((change) => {
       const id = change.doc.id; const data = change.doc.data();

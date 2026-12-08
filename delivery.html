@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pedí delivery - Lo de Silverio</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #ede4d3; --card: #f7f1e4; --card2: #f1e7d6; --accent: #a9763f; --accent-dark: #7a5429;
+    --text: #1c1a16; --text-dim: #6b6256; --green: #4caf50; --red: #c0392b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 16px; padding-bottom: 60px; }
+  .contenedor { max-width: 480px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 20px; }
+  header h1 { font-size: 22px; font-weight: 700; }
+  header .sub { font-size: 14px; color: var(--text-dim); margin-top: 4px; }
+
+  button { transition: transform 0.1s ease; cursor: pointer; }
+  button:active { transform: scale(0.97); }
+
+  .card { background: var(--card); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin-bottom: 14px; }
+
+  .tabs-login { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs-login button {
+    flex: 1; padding: 10px; border-radius: 10px; border: 1.5px solid var(--accent); background: transparent;
+    color: var(--accent); font-weight: 700; font-size: 13px;
+  }
+  .tabs-login button.activo { background: var(--accent); color: #fff; }
+
+  input[type="text"], input[type="tel"], input[type="email"] {
+    width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.18);
+    background: var(--card2); color: var(--text); font-size: 14px;
+  }
+  .check-consentimiento { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--text-dim); margin-bottom: 14px; }
+  .check-consentimiento a { color: var(--accent); font-weight: 600; }
+  .check-consentimiento input { margin-top: 2px; }
+  .btn-principal {
+    width: 100%; padding: 13px; border-radius: 10px; border: none; background: var(--accent); color: #fff;
+    font-weight: 700; font-size: 14px;
+  }
+  .form-msg { font-size: 12.5px; color: var(--red); margin-top: 8px; text-align: center; display: none; }
+  .form-msg.show { display: block; }
+
+  .saludo { font-size: 15px; margin-bottom: 4px; }
+  .saludo b { color: var(--accent); }
+  .btn-link { background: none; border: none; color: var(--text-dim); font-size: 12.5px; text-decoration: underline; padding: 0; }
+
+  .direcciones-lista { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+  .direccion-fila {
+    display: flex; align-items: flex-start; gap: 10px; background: var(--card2); border-radius: 12px; padding: 12px 14px;
+    border: 2px solid transparent;
+  }
+  .direccion-fila.seleccionada { border-color: var(--accent); }
+  .direccion-fila input[type="radio"] { margin-top: 3px; }
+  .direccion-info { flex: 1; font-size: 13px; line-height: 1.5; }
+  .direccion-info b { font-size: 13.5px; }
+  .direccion-info .ref { color: var(--text-dim); font-size: 12px; }
+  .btn-borrar-dir { background: none; border: none; color: var(--red); font-size: 18px; flex: none; }
+  .direcciones-vacio { font-size: 13px; color: var(--text-dim); text-align: center; padding: 10px 0; }
+
+  .btn-agregar-dir {
+    width: 100%; padding: 11px; border-radius: 10px; border: 1.5px dashed var(--accent); background: transparent;
+    color: var(--accent); font-weight: 700; font-size: 13.5px; margin-bottom: 10px;
+  }
+  .btn-agregar-dir:disabled { opacity: 0.45; }
+  .aviso-limite { font-size: 12px; color: var(--text-dim); text-align: center; margin-bottom: 10px; }
+
+  .btn-pedir-ahora {
+    width: 100%; padding: 14px; border-radius: 12px; border: none; background: var(--green); color: #fff;
+    font-weight: 700; font-size: 15px; margin-top: 4px;
+  }
+  .btn-pedir-ahora:disabled { background: var(--text-dim); }
+
+  /* Modal de agregar dirección */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 14px; }
+  .modal-overlay.show { display: flex; }
+  .modal-box { background: var(--card); border-radius: 16px; padding: 18px; max-width: 460px; width: 100%; max-height: 92vh; overflow-y: auto; }
+  .modal-box h3 { font-size: 15.5px; margin-bottom: 12px; }
+  .fila-mapa-buscar { display: flex; gap: 8px; margin-bottom: 8px; }
+  .fila-mapa-buscar input { margin-bottom: 0; flex: 1; }
+  .fila-mapa-buscar button { padding: 0 14px; border-radius: 10px; border: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; }
+  #mapaDireccion { height: 240px; border-radius: 12px; margin-bottom: 8px; background: #ddd; }
+  .mapa-ayuda { font-size: 11.5px; color: var(--text-dim); margin-bottom: 14px; text-align: center; }
+  .modal-botones { display: flex; gap: 10px; justify-content: space-between; margin-top: 14px; }
+  .modal-botones button { padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; }
+  .modal-cancelar { background: transparent; border: 1px solid var(--text-dim); color: var(--text); }
+  .modal-guardar { background: var(--accent); border: none; color: #fff; flex: 1; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="contenedor">
+  <header>
+    <h1>🛵 Pedí delivery</h1>
+    <div class="sub">Lo de Silverio</div>
+  </header>
+
+  <!-- Login / Registro (se oculta si ya hay sesión de cliente guardada) -->
+  <div class="card" id="cardLogin">
+    <div class="tabs-login">
+      <button id="tabLogin" class="activo" onclick="mostrarTab('login')">Ya soy cliente</button>
+      <button id="tabRegistro" onclick="mostrarTab('registro')">Registrarme</button>
+    </div>
+
+    <div id="panelLogin">
+      <input type="text" id="loginNombre" placeholder="Nombre" />
+      <input type="tel" id="loginTelefono" placeholder="Teléfono" />
+      <button class="btn-principal" onclick="hacerLogin()">Iniciar sesión</button>
+      <div class="form-msg" id="loginMsg"></div>
+    </div>
+
+    <div id="panelRegistro" class="hidden">
+      <input type="text" id="registroNombre" placeholder="Nombre" />
+      <input type="tel" id="registroTelefono" placeholder="Teléfono" />
+      <input type="email" id="registroEmail" placeholder="Correo electrónico (opcional)" />
+      <label class="check-consentimiento">
+        <input type="checkbox" id="registroConsentimiento" />
+        <span>Acepto las <a href="#" onclick="verBasesYCondiciones(event)">Bases y Condiciones</a> y que guarden mi número para ofrecerme beneficios y promociones, de uso exclusivo de la empresa.</span>
+      </label>
+      <button class="btn-principal" onclick="hacerRegistro()">Registrarme</button>
+      <div class="form-msg" id="registroMsg"></div>
+    </div>
+  </div>
+
+  <!-- Direcciones (se muestra solo si hay sesión de cliente) -->
+  <div class="card hidden" id="cardDirecciones">
+    <div class="saludo">¡Hola, <b id="nombreClienteTxt"></b>! <button class="btn-link" onclick="cerrarSesionDelivery()">Cerrar sesión</button></div>
+    <h2 style="margin-top:10px;">Elegí a dónde entregamos</h2>
+    <div class="direcciones-lista" id="listaDirecciones"></div>
+    <button class="btn-agregar-dir" id="btnAgregarDir" onclick="abrirModalDireccion()">➕ Agregar dirección</button>
+    <div class="aviso-limite hidden" id="avisoLimiteDir">Ya tenés 3 direcciones guardadas. Eliminá una para agregar otra.</div>
+    <button class="btn-pedir-ahora" id="btnPedirAhora" onclick="pedirAhora()" disabled>Pedir a esta dirección</button>
+  </div>
+</div>
+
+<!-- Modal: agregar dirección con mapa -->
+<div class="modal-overlay" id="modalDireccion">
+  <div class="modal-box">
+    <h3>Nueva dirección de entrega</h3>
+    <input type="text" id="dirEtiqueta" placeholder="Nombre para esta dirección (ej: Casa, Trabajo)" />
+    <input type="text" id="dirCalle" placeholder="Calle y número" />
+    <input type="text" id="dirBarrio" placeholder="Barrio / zona" />
+    <input type="text" id="dirReferencia" placeholder="Referencia (ej: portón negro, timbre 2)" />
+    <div class="fila-mapa-buscar">
+      <input type="text" id="dirBuscarMapa" placeholder="Buscar esta dirección en el mapa" />
+      <button type="button" onclick="buscarEnMapa()">Buscar</button>
+    </div>
+    <div id="mapaDireccion"></div>
+    <div class="mapa-ayuda">Si el pin no cae justo en tu casa, tocalo y arrastralo hasta el lugar correcto. Así el delivery va a saber exactamente dónde es.</div>
+    <div class="modal-botones">
+      <button class="modal-cancelar" onclick="cerrarModalDireccion()">Cancelar</button>
+      <button class="modal-guardar" onclick="guardarDireccion()">Guardar dirección</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyD7nKg5zvfWZHMyF0M2TWRmzIuDRSTKpYs",
+    authDomain: "fir-restaurante-1.firebaseapp.com",
+    projectId: "fir-restaurante-1",
+    storageBucket: "fir-restaurante-1.firebasestorage.app",
+    messagingSenderId: "817730640926",
+    appId: "1:817730640926:web:99a7afbb89088d2db5a20f"
+  };
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  function telefonoNormalizado(t) { return (t || "").replace(/\D/g, ""); }
+
+  // ---------- Sesión de cliente (comparte la misma clave que index.html, así si ya
+  // inició sesión en una mesa, acá entra directo sin tener que volver a registrarse) ----------
+  let clienteSesion = null;
+  try { clienteSesion = JSON.parse(localStorage.getItem("clienteSesion") || "null"); } catch (e) { clienteSesion = null; }
+  function guardarClienteSesion() { try { localStorage.setItem("clienteSesion", JSON.stringify(clienteSesion)); } catch (e) {} }
+  function clienteLogueado() { return !!(clienteSesion && clienteSesion.telefono); }
+
+  window.verBasesYCondiciones = function (e) {
+    if (e) e.preventDefault();
+    alert("Muy pronto: Bases y Condiciones del programa de puntos 📜");
+  };
+
+  window.mostrarTab = function (cual) {
+    document.getElementById("tabLogin").classList.toggle("activo", cual === "login");
+    document.getElementById("tabRegistro").classList.toggle("activo", cual === "registro");
+    document.getElementById("panelLogin").classList.toggle("hidden", cual !== "login");
+    document.getElementById("panelRegistro").classList.toggle("hidden", cual !== "registro");
+  };
+
+  window.hacerLogin = async function () {
+    const nombre = document.getElementById("loginNombre").value.trim();
+    const telefono = telefonoNormalizado(document.getElementById("loginTelefono").value);
+    const msg = document.getElementById("loginMsg");
+    msg.classList.remove("show");
+    if (!nombre || !telefono) { msg.textContent = "Completá nombre y teléfono."; msg.classList.add("show"); return; }
+    try {
+      const snap = await getDoc(doc(db, "clientes", telefono));
+      if (!snap.exists() || (snap.data().nombre || "").trim().toLowerCase() !== nombre.toLowerCase()) {
+        msg.textContent = "No te encontramos. Revisá el nombre y el teléfono, o registrate.";
+        msg.classList.add("show");
+        return;
+      }
+      clienteSesion = { nombre: snap.data().nombre, telefono, puntos: snap.data().puntos || 0 };
+      guardarClienteSesion();
+      mostrarSegunSesion();
+    } catch (e) { console.error(e); msg.textContent = "No se pudo verificar. Probá de nuevo."; msg.classList.add("show"); }
+  };
+
+  window.hacerRegistro = async function () {
+    const nombre = document.getElementById("registroNombre").value.trim();
+    const telefono = telefonoNormalizado(document.getElementById("registroTelefono").value);
+    const email = document.getElementById("registroEmail").value.trim();
+    const acepta = document.getElementById("registroConsentimiento").checked;
+    const msg = document.getElementById("registroMsg");
+    msg.classList.remove("show");
+    if (!nombre || !telefono) { msg.textContent = "Completá nombre y teléfono."; msg.classList.add("show"); return; }
+    if (!acepta) { msg.textContent = "Tenés que aceptar las Bases y Condiciones."; msg.classList.add("show"); return; }
+    try {
+      await setDoc(doc(db, "clientes", telefono), {
+        nombre, telefono, email: email || null, puntos: 0, actualizado: serverTimestamp()
+      }, { merge: true });
+      clienteSesion = { nombre, telefono, puntos: 0 };
+      guardarClienteSesion();
+      mostrarSegunSesion();
+    } catch (e) { console.error(e); msg.textContent = "No se pudo registrar. Probá de nuevo."; msg.classList.add("show"); }
+  };
+
+  window.cerrarSesionDelivery = function () {
+    clienteSesion = null;
+    try { localStorage.removeItem("clienteSesion"); } catch (e) {}
+    mostrarSegunSesion();
+  };
+
+  function mostrarSegunSesion() {
+    if (clienteLogueado()) {
+      document.getElementById("cardLogin").classList.add("hidden");
+      document.getElementById("cardDirecciones").classList.remove("hidden");
+      document.getElementById("nombreClienteTxt").textContent = clienteSesion.nombre;
+      cargarDirecciones();
+    } else {
+      document.getElementById("cardLogin").classList.remove("hidden");
+      document.getElementById("cardDirecciones").classList.add("hidden");
+    }
+  }
+  mostrarSegunSesion();
+
+  // ---------- Direcciones guardadas (hasta 3 por cliente, en clientes/{telefono}.direcciones) ----------
+  let direccionesActuales = [];
+  let direccionSeleccionadaId = null;
+
+  async function cargarDirecciones() {
+    try {
+      const snap = await getDoc(doc(db, "clientes", clienteSesion.telefono));
+      direccionesActuales = (snap.exists() && Array.isArray(snap.data().direcciones)) ? snap.data().direcciones : [];
+    } catch (e) {
+      console.error(e);
+      direccionesActuales = [];
+    }
+    if (direccionesActuales.length > 0) direccionSeleccionadaId = direccionesActuales[0].id;
+    renderizarDirecciones();
+  }
+
+  function renderizarDirecciones() {
+    const cont = document.getElementById("listaDirecciones");
+    if (direccionesActuales.length === 0) {
+      cont.innerHTML = `<div class="direcciones-vacio">Todavía no guardaste ninguna dirección.</div>`;
+    } else {
+      cont.innerHTML = direccionesActuales.map(d => `
+        <label class="direccion-fila${d.id === direccionSeleccionadaId ? " seleccionada" : ""}">
+          <input type="radio" name="dirSel" ${d.id === direccionSeleccionadaId ? "checked" : ""} onchange="seleccionarDireccion('${d.id}')" />
+          <div class="direccion-info">
+            <b>${d.etiqueta || "Dirección"}</b><br>
+            ${d.calle || ""}${d.barrio ? ", " + d.barrio : ""}
+            ${d.referencia ? `<div class="ref">${d.referencia}</div>` : ""}
+          </div>
+          <button type="button" class="btn-borrar-dir" onclick="borrarDireccion('${d.id}')" title="Eliminar">🗑️</button>
+        </label>
+      `).join("");
+    }
+    document.getElementById("btnAgregarDir").disabled = direccionesActuales.length >= 3;
+    document.getElementById("avisoLimiteDir").classList.toggle("hidden", direccionesActuales.length < 3);
+    document.getElementById("btnPedirAhora").disabled = !direccionSeleccionadaId;
+  }
+
+  window.seleccionarDireccion = function (id) {
+    direccionSeleccionadaId = id;
+    renderizarDirecciones();
+  };
+
+  window.borrarDireccion = async function (id) {
+    if (!confirm("¿Eliminar esta dirección?")) return;
+    direccionesActuales = direccionesActuales.filter(d => d.id !== id);
+    if (direccionSeleccionadaId === id) {
+      direccionSeleccionadaId = direccionesActuales.length ? direccionesActuales[0].id : null;
+    }
+    try {
+      await setDoc(doc(db, "clientes", clienteSesion.telefono), { direcciones: direccionesActuales }, { merge: true });
+    } catch (e) { console.error(e); alert("No se pudo eliminar la dirección."); }
+    renderizarDirecciones();
+  };
+
+  window.pedirAhora = function () {
+    const dir = direccionesActuales.find(d => d.id === direccionSeleccionadaId);
+    if (!dir) return;
+    try { localStorage.setItem("direccionDeliverySeleccionada", JSON.stringify(dir)); } catch (e) {}
+    window.location.href = "index.html?mesa=Delivery&delivery=1";
+  };
+
+  // ---------- Modal de nueva dirección con mapa (Leaflet + OpenStreetMap, sin costo) ----------
+  let mapaLeaflet = null;
+  let marcadorLeaflet = null;
+  const UY_CENTRO = [-32.5, -55.8]; // centro aproximado de Uruguay, por si todavía no se buscó nada
+
+  window.abrirModalDireccion = function () {
+    document.getElementById("dirEtiqueta").value = "";
+    document.getElementById("dirCalle").value = "";
+    document.getElementById("dirBarrio").value = "";
+    document.getElementById("dirReferencia").value = "";
+    document.getElementById("dirBuscarMapa").value = "";
+    document.getElementById("modalDireccion").classList.add("show");
+    setTimeout(inicializarMapa, 50); // el mapa necesita que el contenedor ya esté visible y con tamaño
+  };
+  window.cerrarModalDireccion = function () {
+    document.getElementById("modalDireccion").classList.remove("show");
+  };
+
+  function inicializarMapa() {
+    if (mapaLeaflet) { mapaLeaflet.invalidateSize(); return; }
+    mapaLeaflet = L.map("mapaDireccion").setView(UY_CENTRO, 6);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "© OpenStreetMap"
+    }).addTo(mapaLeaflet);
+    marcadorLeaflet = L.marker(UY_CENTRO, { draggable: true }).addTo(mapaLeaflet);
+  }
+
+  window.buscarEnMapa = async function () {
+    const texto = document.getElementById("dirBuscarMapa").value.trim() || document.getElementById("dirCalle").value.trim();
+    if (!texto) { alert("Escribí la dirección que querés buscar."); return; }
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=uy&q=${encodeURIComponent(texto)}`;
+      const resp = await fetch(url, { headers: { "Accept-Language": "es" } });
+      const datos = await resp.json();
+      if (!datos || datos.length === 0) {
+        alert("No encontramos esa dirección en el mapa. Buscá algo más general (ej: solo la calle y el barrio) y después movés el pin a mano.");
+        return;
+      }
+      const lat = parseFloat(datos[0].lat), lon = parseFloat(datos[0].lon);
+      mapaLeaflet.setView([lat, lon], 17);
+      marcadorLeaflet.setLatLng([lat, lon]);
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo buscar en el mapa. Revisá tu conexión y probá de nuevo.");
+    }
+  };
+
+  window.guardarDireccion = async function () {
+    const etiqueta = document.getElementById("dirEtiqueta").value.trim() || "Dirección";
+    const calle = document.getElementById("dirCalle").value.trim();
+    const barrio = document.getElementById("dirBarrio").value.trim();
+    const referencia = document.getElementById("dirReferencia").value.trim();
+    if (!calle) { alert("Ingresá la calle y número."); return; }
+    if (direccionesActuales.length >= 3) { alert("Ya tenés 3 direcciones guardadas. Eliminá una primero."); return; }
+    const pos = marcadorLeaflet ? marcadorLeaflet.getLatLng() : null;
+    const nueva = {
+      id: Date.now().toString(36),
+      etiqueta, calle, barrio: barrio || null, referencia: referencia || null,
+      lat: pos ? pos.lat : null, lng: pos ? pos.lng : null
+    };
+    direccionesActuales.push(nueva);
+    direccionSeleccionadaId = nueva.id;
+    try {
+      await setDoc(doc(db, "clientes", clienteSesion.telefono), { direcciones: direccionesActuales }, { merge: true });
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo guardar la dirección. Probá de nuevo.");
+      direccionesActuales.pop();
+      return;
+    }
+    cerrarModalDireccion();
+    renderizarDirecciones();
+  };
+</script>
+</body>
+</html>
