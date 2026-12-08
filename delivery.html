@@ -24,6 +24,10 @@
   .card { background: var(--card); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
   .card h2 { font-size: 16px; margin-bottom: 14px; }
 
+  .aviso-ya-cliente {
+    background: var(--card2); border: 1.5px dashed var(--accent); border-radius: 10px; padding: 12px 14px;
+    font-size: 13px; color: var(--text); margin-bottom: 16px; line-height: 1.4;
+  }
   .tabs-login { display: flex; gap: 8px; margin-bottom: 16px; }
   .tabs-login button {
     flex: 1; padding: 10px; border-radius: 10px; border: 1.5px solid var(--accent); background: transparent;
@@ -103,6 +107,7 @@
 
   <!-- Login / Registro (se oculta si ya hay sesión de cliente guardada) -->
   <div class="card" id="cardLogin">
+    <div class="aviso-ya-cliente">👋 ¿Ya fuiste al local o pediste antes acá? Entrá con el mismo usuario y seguís sumando tus puntos.</div>
     <div class="tabs-login">
       <button id="tabLogin" class="activo" onclick="mostrarTab('login')">Ya soy cliente</button>
       <button id="tabRegistro" onclick="mostrarTab('registro')">Registrarme</button>
