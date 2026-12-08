@@ -2006,10 +2006,12 @@
   });
   window.enviarResena = async function () {
     try {
-      await addDoc(collection(db, "resenas"), {
+      const payloadResena = {
         mesa: mesa, estrellas: estrellasSeleccionadas || null,
         comentario: document.getElementById("comentarioResena").value || "", creado: serverTimestamp()
-      });
+      };
+      if (esDelivery) payloadResena.esDelivery = true;
+      await addDoc(collection(db, "resenas"), payloadResena);
     } catch (e) { console.error(e); }
     document.getElementById("avisoCalificar").classList.remove("show");
     mostrarRegistroSiCorresponde();

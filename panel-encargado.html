@@ -164,6 +164,23 @@
   }
   .kpi-card .etiqueta { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
 
+  .fila-delivery {
+    background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0;
+  }
+  .fila-delivery-col {
+    text-align: center; padding: 0 10px; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    border-left: 1px solid rgba(0,0,0,0.12);
+  }
+  .fila-delivery-col:first-child { border-left: none; }
+  .fila-delivery-col .valor { width: 100%; font-size: 22px; font-weight: 800; overflow: hidden; white-space: nowrap; position: relative; }
+  .fila-delivery-col .etiqueta { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  @media (max-width: 700px) {
+    .fila-delivery { grid-template-columns: 1fr; gap: 14px; }
+    .fila-delivery-col { border-left: none; border-top: 1px solid rgba(0,0,0,0.12); padding-top: 12px; }
+    .fila-delivery-col:first-child { border-top: none; padding-top: 0; }
+  }
+
   /* Deslizado (marquee) genérico: se usa en cualquier valor que no entre en su cuadro */
   .marquee-span { display: inline-block; }
   .desliza .marquee-span { animation-name: desliza; animation-timing-function: linear; animation-iteration-count: infinite; }
@@ -371,6 +388,21 @@
       <div class="kpi-card"><div class="valor" id="kpiPlatoTop"><span class="marquee-span">—</span></div><div class="etiqueta">Plato más vendido</div></div>
       <div class="kpi-card"><div class="valor" id="kpiMesasAtendidas"><span class="marquee-span">0</span></div><div class="etiqueta">Mesas atendidas</div></div>
       <div class="kpi-card"><div class="valor" id="kpiTicketProm"><span class="marquee-span">—</span></div><div class="etiqueta">Ticket promedio</div></div>
+    </div>
+
+    <div class="fila-delivery">
+      <div class="fila-delivery-col">
+        <div class="valor" id="kpiDeliveryTotal"><span class="marquee-span">0</span></div>
+        <div class="etiqueta">🛵 Pedidos de delivery</div>
+      </div>
+      <div class="fila-delivery-col">
+        <div class="valor" id="kpiDeliveryPlatoTop"><span class="marquee-span">—</span></div>
+        <div class="etiqueta">🛵 Plato más pedido en delivery</div>
+      </div>
+      <div class="fila-delivery-col">
+        <div class="valor" id="kpiDeliveryCalif"><span class="marquee-span">—</span></div>
+        <div class="etiqueta">🛵 Calificación de delivery</div>
+      </div>
     </div>
     <div class="nota-tiempo-real"><span class="nota-asterisco">*</span> Los datos pueden variar si se analizan en tiempo real: los pedidos de hoy se van sumando a medida que ocurren. Recargá la página para ver la información más reciente.</div>
 
@@ -1133,6 +1165,24 @@
       const conEstrellas = resenas.filter(r => r.estrellas);
       const califProm = conEstrellas.length ? (conEstrellas.reduce((a, r) => a + r.estrellas, 0) / conEstrellas.length) : null;
 
+      // ---------- KPIs específicos de delivery ----------
+      const pedidosDelivery = pedidosParaEstadisticas.filter(p => p.esDelivery === true);
+      const ventasPorProductoDelivery = {};
+      pedidosDelivery.forEach(p => (p.items || []).forEach(it => {
+        if (!it.precioUnitario) return; // los pedidos manuales (detalle libre) no tienen precio por ítem
+        if (!ventasPorProductoDelivery[it.nombre]) ventasPorProductoDelivery[it.nombre] = 0;
+        ventasPorProductoDelivery[it.nombre] += it.cantidad || 1;
+      }));
+      const topPlatosDelivery = Object.entries(ventasPorProductoDelivery)
+        .map(([nombre, cantidad]) => ({ nombre, cantidad }))
+        .sort((a, b) => b.cantidad - a.cantidad);
+      const platoTopDelivery = topPlatosDelivery.length ? topPlatosDelivery[0].nombre : null;
+      const resenasDelivery = resenas.filter(r => r.esDelivery === true);
+      const conEstrellasDelivery = resenasDelivery.filter(r => r.estrellas);
+      const califPromDelivery = conEstrellasDelivery.length
+        ? (conEstrellasDelivery.reduce((a, r) => a + r.estrellas, 0) / conEstrellasDelivery.length)
+        : null;
+
       // Tiempos: cocina (tiempoInicioCocina -> tiempoListo), mozo (tiempoListo -> tiempoEntregado),
       // llamado (creado -> tiempoAtendido), tomar pedido (creado -> tiempoInicioCocina)
       const tiemposCocina = [];
@@ -1174,7 +1224,8 @@
         filasVentas, topPlatos, ventasEfectivo, ventasTarjeta, ventasTotales, propinasTotales, pedidosCount: pedidosParaEstadisticas.length,
         califProm, resenas, tiempoCocinaProm, tiempoMozoProm, tiempoLlamadoProm, tiempoTomarProm, permanenciaProm,
         platoTop, mesasAtendidas, ticketProm, mesasAbiertas, totalSinCobrar,
-        cuentas, pedidos, llamadas, visitas, clientes: datosClientes
+        cuentas, pedidos, llamadas, visitas, clientes: datosClientes,
+        pedidosDeliveryCount: pedidosDelivery.length, platoTopDelivery, califPromDelivery
       };
 
       pintarKPIs(ultimoProcesado);
@@ -1202,6 +1253,9 @@
     marqueeTexto(document.getElementById("kpiPermanencia"), fmtMinSeg(d.permanenciaProm));
     marqueeTexto(document.getElementById("kpiMesasAtendidas"), String(d.mesasAtendidas));
     marqueeTexto(document.getElementById("kpiTicketProm"), d.ticketProm === null ? "—" : fmtDinero(d.ticketProm));
+    marqueeTexto(document.getElementById("kpiDeliveryTotal"), String(d.pedidosDeliveryCount));
+    marqueeTexto(document.getElementById("kpiDeliveryPlatoTop"), d.platoTopDelivery || "—");
+    marqueeTexto(document.getElementById("kpiDeliveryCalif"), d.califPromDelivery === null ? "—" : `${d.califPromDelivery.toFixed(1)} ⭐`);
 
     const aviso = document.getElementById("avisoMesasAbiertas");
     if (d.mesasAbiertas.length > 0) {
