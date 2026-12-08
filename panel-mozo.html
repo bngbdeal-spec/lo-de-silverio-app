@@ -905,7 +905,7 @@
   // para que acá también salgan nombres reales del menú en vez de "Plato demo".
   // Lo que prepara la cocina vs. lo que el mozo va a buscar directamente
   // (bebidas, aperitivos): mismos nombres exactos que usa el menú del
-  // cliente (index.html), para que el pedido real se separe igual que el demo.
+  // cliente (cliente-mesa.html), para que el pedido real se separe igual que el demo.
   const NOMBRES_BEBIDAS_MOZO = new Set([
     // Tragos
     "Gin Tonic", "Aperol", "Fernet Branca con cola", "Vermouth Carpano (rosso / bianco)",
@@ -960,7 +960,7 @@
     return esBebidaMozo(nombre) || NOMBRES_ENTRADAS_MOZO.has(nombre) || NOMBRES_POSTRES_CAFE_MOZO.has(nombre);
   }
 
-  // Catálogo del menú (copia del de index.html, aplanado) para que el mozo
+  // Catálogo del menú (copia del de cliente-mesa.html, aplanado) para que el mozo
   // pueda buscar y agregar al pedido algo que el cliente le pidió
   // directamente a él, sin pasar por su propia app.
   const MENU_MOZO = [

@@ -319,7 +319,7 @@
     const dir = direccionesActuales.find(d => d.id === direccionSeleccionadaId);
     if (!dir) return;
     try { localStorage.setItem("direccionDeliverySeleccionada", JSON.stringify(dir)); } catch (e) {}
-    window.location.href = "index.html?mesa=Delivery&delivery=1";
+    window.location.href = "cliente-mesa.html?mesa=Delivery&delivery=1";
   };
 
   // ---------- Modal de nueva dirección con mapa (Leaflet + OpenStreetMap, sin costo) ----------
