@@ -1265,12 +1265,6 @@
       html += `</div></div>`;
     }
 
-    if (item.esBebida) {
-      html += `<div class="seccion-modal"><div class="titulo-seccion">¿Cuándo lo traemos?</div><div class="opciones-grid">`;
-      html += `<button class="opcion-chip ${opcionesEstado.cuando === 'ahora' ? 'selected' : ''}" data-tipo="cuando" data-valor="ahora">Ahora</button>`;
-      html += `<button class="opcion-chip ${opcionesEstado.cuando === 'con_comida' ? 'selected' : ''}" data-tipo="cuando" data-valor="con_comida">Junto con la comida</button>`;
-      html += `</div></div>`;
-    }
     if (item.esPostre) {
       html += `<div class="seccion-modal"><div class="titulo-seccion">¿Cuándo lo traemos?</div><div class="opciones-grid">`;
       html += `<button class="opcion-chip ${opcionesEstado.cuando === 'ahora' ? 'selected' : ''}" data-tipo="cuando" data-valor="ahora">Ahora</button>`;
@@ -1425,7 +1419,6 @@
       else partes.push(`${opcionesEstado.endulzante} (${opcionesEstado.sobrecitos} sobrecito${opcionesEstado.sobrecitos > 1 ? "s" : ""})`);
     }
     if (opcionesItemActual.limonOpcional && opcionesEstado.limon) partes.push("con rodaja de limón");
-    if (opcionesItemActual.esBebida && opcionesEstado.cuando === "ahora") partes.push("traer AHORA, no esperar la comida");
     if (opcionesItemActual.esPostre) {
       if (opcionesEstado.cuando === "ahora") partes.push("traer AHORA, no esperar la comida");
       else if (opcionesEstado.cuando === "con_comida") partes.push("traer junto con la comida");
