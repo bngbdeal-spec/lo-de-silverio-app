@@ -97,7 +97,7 @@
     width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--text); background: var(--text);
     display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; font-size: 18px;
   }
-  .modal-box-paleta { max-width: 640px; }
+  .modal-box-paleta { max-width: 640px; max-height: 88vh; overflow-y: auto; }
   .paleta-actual-info {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
     background: var(--card2); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; margin-bottom: 16px;
@@ -110,6 +110,7 @@
     display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; margin-bottom: 10px;
     max-height: 420px; overflow-y: auto; padding: 2px;
   }
+  .grid-paletas.hidden-step { display: none; }
   .paleta-swatch {
     border: 2.5px solid transparent; border-radius: 12px; padding: 8px; cursor: pointer; background: var(--bg);
     display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
@@ -701,6 +702,7 @@
 
   window.abrirModalPaleta = function () {
     document.getElementById("paletaConfirmacion").classList.add("hidden-step");
+    document.getElementById("gridPaletas").classList.remove("hidden-step");
     pintarPaletaActualInfo();
     pintarSelectorPaletas();
     document.getElementById("modalPaleta").classList.add("show");
@@ -716,11 +718,13 @@
     document.getElementById("paletaConfirmPreview").innerHTML = miniPreviewHtml(p);
     document.getElementById("paletaConfirmTexto").textContent =
       `¿Confirmás cambiar los colores de tu restaurante a "${p.nombre}"? Se va a aplicar automáticamente en este panel, en la cocina, en el mozo y en la app de tus clientes. Vas a poder volver a "${actual.nombre}" cuando quieras.`;
+    document.getElementById("gridPaletas").classList.add("hidden-step");
     document.getElementById("paletaConfirmacion").classList.remove("hidden-step");
   };
   window.cancelarCambioPaleta = function () {
     paletaPendienteId = null;
     document.getElementById("paletaConfirmacion").classList.add("hidden-step");
+    document.getElementById("gridPaletas").classList.remove("hidden-step");
   };
   window.confirmarCambioPaleta = async function () {
     if (!paletaPendienteId) return;
@@ -731,6 +735,7 @@
         actualizadoEn: serverTimestamp()
       }, { merge: true });
       document.getElementById("paletaConfirmacion").classList.add("hidden-step");
+      document.getElementById("gridPaletas").classList.remove("hidden-step");
       paletaPendienteId = null;
     } catch (e) {
       console.error(e);
