@@ -213,6 +213,14 @@
   .qty-control .qty { min-width: 16px; text-align: center; font-weight: 700; }
   .add-btn { width: 34px; height: 34px; border-radius: 50%; border: none; background: var(--accent); color: #1a1310; font-size: 19px; font-weight: 700; flex-shrink: 0; }
 
+  .item.item-sin-stock { opacity: 0.55; }
+  .item.item-sin-stock .photo { filter: grayscale(1); }
+  .sin-stock-tag {
+    flex-shrink: 0; font-size: 10.5px; font-weight: 700; color: var(--red); border: 1.5px solid var(--red);
+    border-radius: 8px; padding: 5px 8px; text-align: center; white-space: nowrap;
+  }
+  .search-dropdown .sd-item.sd-item-sin-stock { opacity: 0.55; cursor: default; }
+
   .cart-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--accent); color: #1a1310; padding: 14px 150px 14px 16px; display: flex; align-items: center; justify-content: space-between; font-weight: 700; border-top-left-radius: 16px; border-top-right-radius: 16px; }
   .cart-bar.hidden { display: none; }
   .cart-bar .totales { display: flex; flex-direction: column; }
@@ -736,9 +744,14 @@
     r.setProperty("--text", p.text);
     r.setProperty("--text-dim", p.textDim);
   }
+  // Platos marcados "sin stock" por el mozo (ver botón 🚫 en panel-mozo.html):
+  // se guardan acá los ids para pintarlos en gris y no dejar seleccionarlos.
+  let itemsSinStock = [];
   onSnapshot(doc(db, "restaurantes", RESTAURANTE_ID), (snap) => {
     const data = snap.data();
     aplicarPaleta(data && data.paletaActual ? data.paletaActual : "clasico");
+    itemsSinStock = (data && Array.isArray(data.sinStock)) ? data.sinStock : [];
+    if (typeof render === "function") render();
   });
 
   const params = new URLSearchParams(window.location.search);
@@ -1173,8 +1186,11 @@
       let precioTexto = `$${item.precio}`;
       if (item.guarnicionOpcional) precioTexto += ` <span style="opacity:0.6">(+$${PRECIO_GUARNICION} con guarnición)</span>`;
 
+      const sinStock = itemsSinStock.includes(item.id);
       let controlHtml;
-      if (tieneOpciones(item)) {
+      if (sinStock) {
+        controlHtml = `<div class="sin-stock-tag">Sin stock</div>`;
+      } else if (tieneOpciones(item)) {
         controlHtml = `<button class="add-btn" data-id="${item.id}" data-action="abrir-opciones">+</button>`;
       } else {
         const cantidad = carritoSimple[item.id] || 0;
@@ -1186,7 +1202,7 @@
       }
 
       return `
-        <div class="item">
+        <div class="item${sinStock ? " item-sin-stock" : ""}">
           <div class="photo">🍽️</div>
           <div class="info">
             <div class="name">${item.nombre}</div>
@@ -1901,17 +1917,21 @@
     if (resultados.length === 0) {
       searchDropdownEl.innerHTML = `<div class="sd-vacio">No encontramos nada con "${buscadorEl.value}".</div>`;
     } else {
-      searchDropdownEl.innerHTML = resultados.map(({ item, cat }) => `
-        <div class="sd-item" data-id="${item.id}">
+      searchDropdownEl.innerHTML = resultados.map(({ item, cat }) => {
+        const sinStock = itemsSinStock.includes(item.id);
+        return `
+        <div class="sd-item${sinStock ? " sd-item-sin-stock" : ""}" data-id="${item.id}" ${sinStock ? 'data-sin-stock="1"' : ""}>
           <div class="sd-info">
             <div class="sd-name">${item.nombre}</div>
             <div class="sd-cat">${cat}</div>
             <div class="sd-price">$${item.precio}</div>
           </div>
-          <button class="sd-add" data-id="${item.id}">+</button>
-        </div>`).join("");
+          ${sinStock ? `<div class="sin-stock-tag">Sin stock</div>` : `<button class="sd-add" data-id="${item.id}">+</button>`}
+        </div>`;
+      }).join("");
       searchDropdownEl.querySelectorAll(".sd-item").forEach(fila => {
         fila.addEventListener("click", () => {
+          if (fila.dataset.sinStock === "1") return;
           const id = fila.dataset.id;
           const item = buscarItemPorId(id);
           if (!item) return;

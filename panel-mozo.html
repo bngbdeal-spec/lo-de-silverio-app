@@ -250,6 +250,23 @@
     border: 2px solid var(--green); background: transparent; color: var(--green); cursor: pointer;
   }
   .btn-agregar-pedido:active { transform: scale(0.97); }
+  .btn-sin-stock-top {
+    width: 100%; margin-bottom: 14px; padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700;
+    border: 2px solid var(--red); background: transparent; color: var(--red); cursor: pointer;
+  }
+  .btn-sin-stock-top:active { transform: scale(0.97); }
+  .lista-sin-stock-actual { display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; margin-bottom: 14px; }
+  .lista-sin-stock-actual .vacio-sin-stock { font-size: 13px; color: var(--text-dim); text-align: center; padding: 10px 0; }
+  .fila-sin-stock-actual {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: var(--card2); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  }
+  .fila-sin-stock-actual button {
+    flex: 0 0 auto; background: var(--green); color: #fff; border: none; border-radius: 8px;
+    padding: 6px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .resultado-item-mozo.es-sin-stock { opacity: 0.6; }
+  .resultado-item-mozo button.btn-marcar-sin-stock { background: var(--red); }
   .input-buscar-mozo {
     width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--text-dim);
     background: var(--bg); color: var(--text); font-size: 14px; margin-bottom: 10px; box-sizing: border-box;
@@ -420,6 +437,8 @@
   <div class="sub">Demo Restaurante 1 — tocá una mesa para ver el detalle</div>
 </header>
 
+<button class="btn-sin-stock-top" onclick="abrirModalSinStock()">🚫 Marcar platos sin stock</button>
+
 <div class="toast-demo" id="toastDemoMozo"></div>
 
 <div class="demo-wrap">
@@ -478,6 +497,22 @@
     <div class="modal-btns-mozo">
       <button class="close-btn" onclick="cerrarAgregarPedido()">Cancelar</button>
       <button class="btn-confirmar-agregar" onclick="confirmarAgregarPedido()">Agregar al pedido</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="sinStockOverlay">
+  <div class="modal">
+    <h2>🚫 Platos sin stock</h2>
+    <div class="motivo">Marcá acá los platos que se terminaron. Van a aparecer en gris en la app del cliente, sin poder seleccionarlos, hasta que los saques de esta lista.</div>
+
+    <div class="lista-sin-stock-actual" id="listaSinStockActual"></div>
+
+    <input type="text" id="buscarItemSinStock" class="input-buscar-mozo" placeholder="Buscar un plato para marcarlo sin stock..." oninput="buscarItemsSinStock()" />
+    <div id="resultadosBusquedaSinStock" class="resultados-busqueda-mozo"></div>
+
+    <div class="modal-btns-mozo">
+      <button class="close-btn" onclick="cerrarModalSinStock()">Cerrar</button>
     </div>
   </div>
 </div>
@@ -542,9 +577,17 @@
     r.setProperty("--text", p.text);
     r.setProperty("--text-dim", p.textDim);
   }
+  // Platos marcados sin stock (botón 🚫 arriba de este panel): se guardan los
+  // ids acá y también se escriben/sacan desde este mismo panel.
+  let itemsSinStock = [];
   onSnapshot(doc(db, "restaurantes", RESTAURANTE_ID), (snap) => {
     const data = snap.data();
     aplicarPaleta(data && data.paletaActual ? data.paletaActual : "clasico");
+    itemsSinStock = (data && Array.isArray(data.sinStock)) ? data.sinStock : [];
+    if (document.getElementById("sinStockOverlay")?.classList.contains("show")) {
+      renderListaSinStockActual();
+      if (window.buscarItemsSinStock) window.buscarItemsSinStock();
+    }
   });
 
   // Cartel de modo demo: escucha las 3 colecciones demo (mozo, cocina,
@@ -1100,6 +1143,67 @@
   ];
   function normalizarTextoMozo(s) {
     return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  }
+
+  // ---------- Platos sin stock ----------
+  window.abrirModalSinStock = function () {
+    document.getElementById("buscarItemSinStock").value = "";
+    document.getElementById("resultadosBusquedaSinStock").innerHTML = "";
+    renderListaSinStockActual();
+    document.getElementById("sinStockOverlay").classList.add("show");
+  };
+  window.cerrarModalSinStock = function () {
+    document.getElementById("sinStockOverlay").classList.remove("show");
+  };
+  document.getElementById("sinStockOverlay").addEventListener("click", (e) => {
+    if (e.target.id === "sinStockOverlay") cerrarModalSinStock();
+  });
+
+  function renderListaSinStockActual() {
+    const cont = document.getElementById("listaSinStockActual");
+    if (!cont) return;
+    if (itemsSinStock.length === 0) {
+      cont.innerHTML = `<div class="vacio-sin-stock">No hay ningún plato marcado sin stock por ahora.</div>`;
+      return;
+    }
+    cont.innerHTML = itemsSinStock.map(id => {
+      const item = MENU_MOZO.find(i => i.id === id);
+      const nombre = item ? item.nombre : id;
+      return `<div class="fila-sin-stock-actual"><span>${nombre}</span><button type="button" data-quitar-id="${id}">✅ Volver a stock</button></div>`;
+    }).join("");
+    cont.querySelectorAll("[data-quitar-id]").forEach(btn => {
+      btn.addEventListener("click", () => guardarSinStock(itemsSinStock.filter(id => id !== btn.dataset.quitarId)));
+    });
+  }
+
+  window.buscarItemsSinStock = function () {
+    const consulta = normalizarTextoMozo(document.getElementById("buscarItemSinStock").value.trim());
+    const cont = document.getElementById("resultadosBusquedaSinStock");
+    if (consulta.length < 2) { cont.innerHTML = ""; return; }
+    const resultados = MENU_MOZO.filter(it => normalizarTextoMozo(it.nombre).includes(consulta)).slice(0, 15);
+    if (resultados.length === 0) {
+      cont.innerHTML = `<div class="carrito-mozo-vacio">No se encontró ningún artículo con ese nombre.</div>`;
+      return;
+    }
+    cont.innerHTML = resultados.map(it => {
+      const yaSinStock = itemsSinStock.includes(it.id);
+      return `<div class="resultado-item-mozo${yaSinStock ? " es-sin-stock" : ""}">
+        <span>${it.nombre} — $${it.precio}${yaSinStock ? " (ya está sin stock)" : ""}</span>
+        ${yaSinStock ? "" : `<button type="button" class="btn-marcar-sin-stock" data-marcar-id="${it.id}">🚫 Sin stock</button>`}
+      </div>`;
+    }).join("");
+    cont.querySelectorAll("[data-marcar-id]").forEach(btn => {
+      btn.addEventListener("click", () => guardarSinStock([...itemsSinStock, btn.dataset.marcarId]));
+    });
+  };
+
+  async function guardarSinStock(nuevaLista) {
+    try {
+      await setDoc(doc(db, "restaurantes", RESTAURANTE_ID), { sinStock: nuevaLista }, { merge: true });
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo guardar el cambio. Probá de nuevo.");
+    }
   }
   // Guarnición y punto de cocción, mismo criterio y mismos precios que en la
   // app del cliente, para los platos que los tienen (ej: Asado).
