@@ -807,8 +807,11 @@
     if (clienteLogueado()) {
       // Logueado (recién registrado o de una visita anterior): queda un
       // cartel fijo de bienvenida arriba, en vez de desaparecer sin avisar
-      // que el descuento ya está aplicado.
-      txt.textContent = `¡Bienvenido, ${clienteSesion.nombre}!`;
+      // que el descuento ya está aplicado. Si vino de "Pedir sin cuenta" en
+      // el delivery, se lo aclara: no suma puntos ni queda guardado.
+      txt.textContent = clienteSesion.invitado
+        ? `Pedido como invitado (${clienteSesion.nombre}): no suma puntos.`
+        : `¡Bienvenido, ${clienteSesion.nombre}!`;
       botones.innerHTML = `<button class="btn-ghost" onclick="cerrarSesionCliente()">Cerrar sesión</button>`;
       banner.classList.add("show");
     } else if (sessionStorage.getItem("clienteBannerOmitido") !== "1") {
@@ -855,7 +858,10 @@
     document.getElementById("puntosClienteNum").textContent = puntos.toLocaleString("es-UY");
     const btn = document.getElementById("btnCanjearPuntos");
     const progreso = document.getElementById("puntosClienteProgreso");
-    if (puntosCanjeadosEnEstaVisita) {
+    if (clienteSesion.invitado) {
+      progreso.textContent = "Pediste como invitado, sin cuenta: este pedido no suma puntos. Registrate la próxima vez para empezar a sumar.";
+      btn.disabled = true;
+    } else if (puntosCanjeadosEnEstaVisita) {
       progreso.textContent = "Ya canjeaste tu 10% de descuento para esta visita.";
       btn.disabled = true;
     } else if (puntos >= PUNTOS_UMBRAL_CANJE) {
@@ -875,6 +881,7 @@
     document.getElementById("modalPuntosCliente").classList.remove("show");
   };
   window.canjearPuntos = async function () {
+    if (clienteSesion.invitado) return;
     const puntos = clienteSesion.puntos || 0;
     if (puntosCanjeadosEnEstaVisita || puntos < PUNTOS_UMBRAL_CANJE) return;
     try {
@@ -1851,7 +1858,9 @@
         } catch (e) { console.error("No se pudo registrar el uso del cupón:", e); }
       }
       // El cliente suma 1 punto por cada $1 que efectivamente pagó (propina incluida).
-      if (clienteLogueado()) {
+      // Un invitado (vino de "Pedir sin cuenta" en el delivery) no tiene cuenta, así
+      // que no suma puntos ni se le crea ni actualiza el documento en "clientes".
+      if (clienteLogueado() && !clienteSesion.invitado) {
         const puntosGanados = totalACobrar;
         const puntosNuevos = (clienteSesion.puntos || 0) + puntosGanados;
         clienteSesion.puntos = puntosNuevos;
