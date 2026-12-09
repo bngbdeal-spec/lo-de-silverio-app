@@ -334,6 +334,34 @@
   const auth = getAuth(app);
   const db = getFirestore(app);
 
+  // ---------- Paleta de colores del restaurante (Paso 1 del sistema multi-local) ----------
+  // La elige el encargado desde el panel principal; acá solo la escuchamos y la aplicamos.
+  const RESTAURANTE_ID = "lodesilverio";
+  const PALETAS = {
+    clasico:   { bg: "#ede4d3", card: "#f7f1e4", card2: "#f1e7d6", accent: "#a9763f", accentDark: "#7a5429", text: "#1c1a16", textDim: "#6b6256" },
+    oliva:     { bg: "#e7ebdd", card: "#f6f7f0", card2: "#eef1e3", accent: "#5c7a4a", accentDark: "#3f5733", text: "#1b2016", textDim: "#5f6b55" },
+    vino:      { bg: "#efe3df", card: "#faf2ef", card2: "#f3e6e1", accent: "#8c2f39", accentDark: "#641f27", text: "#1f1513", textDim: "#6e5551" },
+    marino:    { bg: "#e2e8ee", card: "#f3f6f9", card2: "#e9eef3", accent: "#2d4a66", accentDark: "#1c3147", text: "#141b22", textDim: "#52606b" },
+    mostaza:   { bg: "#f1e7d0", card: "#faf4e5", card2: "#f4ead3", accent: "#c08a1f", accentDark: "#8f6615", text: "#241d0f", textDim: "#70644a" },
+    urbano:    { bg: "#e6e5e1", card: "#f5f4f1", card2: "#ededea", accent: "#45423c", accentDark: "#2a2823", text: "#171613", textDim: "#5d5a54" },
+    terracota: { bg: "#f0e2d4", card: "#faf1e6", card2: "#f4e5d5", accent: "#b5582e", accentDark: "#823e20", text: "#241711", textDim: "#6e564a" },
+    rosa:      { bg: "#f0e2e2", card: "#faf0f0", card2: "#f4e5e5", accent: "#a1596b", accentDark: "#74394a", text: "#201316", textDim: "#6e5258" }
+  };
+  function aplicarPaleta(id) {
+    const p = PALETAS[id] || PALETAS.clasico;
+    const r = document.documentElement.style;
+    r.setProperty("--bg", p.bg);
+    r.setProperty("--card", p.card);
+    r.setProperty("--card2", p.card2);
+    r.setProperty("--accent", p.accent);
+    r.setProperty("--text", p.text);
+    r.setProperty("--text-dim", p.textDim);
+  }
+  onSnapshot(doc(db, "restaurantes", RESTAURANTE_ID), (snap) => {
+    const data = snap.data();
+    aplicarPaleta(data && data.paletaActual ? data.paletaActual : "clasico");
+  });
+
   // ---------- Login (mismo usuario/contraseña que el panel del encargado) ----------
   window.intentarLogin = async function () {
     const btn = document.getElementById("btnIngresar");
