@@ -71,6 +71,24 @@
   }
   .toast-demo.show { display: block; }
 
+  /* Cartel de aviso propio (reemplaza los alert() del navegador) */
+  .aviso-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    z-index: 900; align-items: center; justify-content: center; padding: 20px;
+  }
+  .aviso-overlay.show { display: flex; }
+  .aviso-box {
+    background: var(--card); border-radius: 16px; padding: 24px 20px; max-width: 340px;
+    width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.35); text-align: center;
+  }
+  .aviso-box .aviso-icono { font-size: 32px; margin-bottom: 10px; }
+  .aviso-box p { font-size: 14.5px; color: var(--text); line-height: 1.45; margin-bottom: 18px; }
+  .aviso-box button {
+    background: var(--accent); color: #fff; border: none; padding: 12px 20px;
+    border-radius: 10px; font-size: 14px; font-weight: 700; width: 100%; cursor: pointer;
+  }
+  .aviso-box button:active { transform: scale(0.97); }
+
   /* Cada PEDIDO es su propia columna (mini rectángulo tipo botón, fondo
      clarito). Se ven 6 a la vez, en orden de llegada; si hay más, quedan
      escondidos a la derecha y se revelan con el redondito arrastrable.
@@ -261,6 +279,14 @@
 </header>
 
 <div class="toast-demo" id="toastDemo"></div>
+
+<div class="aviso-overlay" id="avisoOverlay">
+  <div class="aviso-box">
+    <div class="aviso-icono">⚠️</div>
+    <p id="avisoTexto"></p>
+    <button type="button" onclick="cerrarAviso()">Aceptar</button>
+  </div>
+</div>
 
 <div class="demo-wrap">
   <button class="boton-demo-principal" id="btnAbrirDemo" type="button">⚙️ Demo</button>
@@ -614,6 +640,19 @@
     toastDemo.classList.remove("show");
   }
 
+  // Cartel de aviso propio de la app, para reemplazar los alert() del navegador
+  // (esos carteles grises con la ruta del archivo arriba quedan feos y confunden).
+  window.mostrarAviso = function (texto) {
+    document.getElementById("avisoTexto").textContent = texto;
+    document.getElementById("avisoOverlay").classList.add("show");
+  };
+  window.cerrarAviso = function () {
+    document.getElementById("avisoOverlay").classList.remove("show");
+  };
+  document.getElementById("avisoOverlay").addEventListener("click", (e) => {
+    if (e.target.id === "avisoOverlay") cerrarAviso();
+  });
+
   const PLATOS_DEMO = [
     "Milanesa napolitana", "Bife de chorizo", "Pollo al horno", "Ravioles de ricota",
     "Ensalada César", "Papas fritas", "Pastel de carne", "Suprema a la Maryland",
@@ -645,7 +684,7 @@
       await Promise.all(promesas);
     } catch (e) {
       console.error(e);
-      alert("No se pudo generar los datos de prueba. Probá de nuevo.");
+      mostrarAviso("No se pudo generar los datos de prueba. Probá de nuevo.");
     } finally {
       ocultarToastDemo();
     }
@@ -658,7 +697,7 @@
       await Promise.all(snap.docs.map(d => deleteDoc(doc(db, "eventos_demo_cocina", d.id))));
     } catch (e) {
       console.error(e);
-      alert("No se pudo eliminar los datos de prueba. Probá de nuevo.");
+      mostrarAviso("No se pudo eliminar los datos de prueba. Probá de nuevo.");
     } finally {
       ocultarToastDemo();
     }
@@ -689,7 +728,7 @@
       ]);
     } catch (e) {
       console.error(e);
-      alert("No se pudo generar el escenario de prueba. Probá de nuevo.");
+      mostrarAviso("No se pudo generar el escenario de prueba. Probá de nuevo.");
     } finally {
       ocultarToastDemo();
     }
@@ -837,14 +876,14 @@
             const itemsCocinaDelPedido = (ev?.items || []).filter(it => !esItemRapidoCocina(it.nombre));
             const todosLosPlatosListos = itemsCocinaDelPedido.length > 0 && itemsCocinaDelPedido.every(it => it.listoCocina === true);
             if (!todosLosPlatosListos) {
-              alert("Todavía falta marcar algún plato con su ✓ antes de poder finalizar este pedido.");
+              mostrarAviso("Todavía falta marcar algún plato con su ✓ antes de poder finalizar este pedido.");
             } else {
               await updateDoc(doc(db, col, id), { estado: "listo", tiempoListo: serverTimestamp() });
             }
           }
         } catch (e) {
           console.error(e);
-          alert("No se pudo actualizar. Probá de nuevo.");
+          mostrarAviso("No se pudo actualizar. Probá de nuevo.");
         }
       });
     });
@@ -873,7 +912,7 @@
           await updateDoc(doc(db, col, id), { items: itemsActualizados });
         } catch (e) {
           console.error(e);
-          alert("No se pudo actualizar. Probá de nuevo.");
+          mostrarAviso("No se pudo actualizar. Probá de nuevo.");
         }
       });
     });
