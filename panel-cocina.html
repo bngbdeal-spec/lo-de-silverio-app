@@ -126,6 +126,21 @@
     font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px;
     margin-top: 6px; margin-bottom: 4px;
   }
+  .mozo-asignado-cocina {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12px; color: var(--text-dim); margin-bottom: 6px; flex-wrap: wrap;
+  }
+  .btn-llamar-mozo {
+    padding: 5px 10px; border-radius: 8px; border: 1.5px solid #a9b82e; background: transparent;
+    color: #8c9a26; font-weight: 700; font-size: 11px; cursor: pointer; white-space: nowrap;
+  }
+  .btn-llamar-mozo.activo {
+    background: rgba(169,184,46,0.18); animation: parpadeoLlamarMozo 1s infinite;
+  }
+  @keyframes parpadeoLlamarMozo {
+    0%, 100% { background: rgba(169,184,46,0.28); }
+    50% { background: rgba(169,184,46,0.06); }
+  }
 
   /* Lista de ítems: la única parte que scrollea, adentro de su columna, tenue.
      La barra nativa del navegador no se ve siempre (sobre todo en tablets
@@ -316,7 +331,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import {
-    getFirestore, collection, onSnapshot, doc, updateDoc, serverTimestamp, addDoc, getDocs, deleteDoc
+    getFirestore, collection, onSnapshot, doc, updateDoc, setDoc, serverTimestamp, addDoc, getDocs, deleteDoc
   } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -812,6 +827,11 @@
         : "";
 
       const estadoTexto = ev.estado === "nuevo" ? "Nuevo" : "En preparación";
+      const infoMesaEv = !ev.esDelivery ? (mesasInfo[String(ev.mesa)] || {}) : {};
+      const avisoCocinaActivo = !ev.esDelivery && !!infoMesaEv.avisoCocina;
+      const btnLlamarMozoHtml = !ev.esDelivery
+        ? `<button class="btn-llamar-mozo${avisoCocinaActivo ? " activo" : ""}" data-mesa-llamar="${ev.mesa}" type="button">${avisoCocinaActivo ? "📣 Llamando al mozo…" : "📣 Llamar al mozo"}</button>`
+        : "";
 
       return `
         <div class="columna-pedido timer-${color}${ev.apurado ? " apurado" : ""}" data-id="${ev.id}">
@@ -820,6 +840,7 @@
             <span class="timer" data-timer="${ev.id}">${formatearTiempo(minutos)}</span>
           </div>
           <span class="estado-pill ${ev.estado}">${estadoTexto}</span>
+          ${!ev.esDelivery ? `<div class="mozo-asignado-cocina">${infoMesaEv.mozoAsignado ? `Atiende: ${infoMesaEv.mozoAsignado}` : "Sin mozo asignado"} ${btnLlamarMozoHtml}</div>` : ""}
           ${ev.apurado ? `<div class="apuro-banner">⚡ El mozo pidió apurar esta mesa</div>` : ""}
           ${pistaMarcadoHtml}
           <div class="items-wrap">
@@ -886,6 +907,10 @@
           mostrarAviso("No se pudo actualizar. Probá de nuevo.");
         }
       });
+    });
+
+    listaEl.querySelectorAll("[data-mesa-llamar]").forEach(btn => {
+      btn.addEventListener("click", () => toggleAvisoCocina(btn.dataset.mesaLlamar));
     });
 
     listaEl.querySelectorAll("[data-id-print]").forEach(btn => {
@@ -995,6 +1020,25 @@
     demoEstados.encargado = !snapshot.empty;
     actualizarCartelDemo();
   });
+
+  // Info de cada mesa (mozo asignado, aviso a cocina, etc). Se usa para saber
+  // qué mozo está asignado a cada mesa (botón "Llamar al mozo") y si ya hay un
+  // aviso pendiente (para mostrar el botón en estado "activo").
+  let mesasInfo = {};
+  onSnapshot(collection(db, "mesas"), (snapshot) => {
+    snapshot.forEach((docSnap) => { mesasInfo[docSnap.id] = docSnap.data(); });
+    render();
+  });
+
+  async function toggleAvisoCocina(mesa) {
+    const yaActivo = !!(mesasInfo[mesa] && mesasInfo[mesa].avisoCocina);
+    try {
+      await setDoc(doc(db, "mesas", mesa), { avisoCocina: !yaActivo }, { merge: true });
+    } catch (e) {
+      console.error(e);
+      mostrarAviso("No se pudo avisar al mozo. Probá de nuevo.");
+    }
+  }
 </script>
 
 <div class="ticket-imprimible" id="ticketImprimible"></div>

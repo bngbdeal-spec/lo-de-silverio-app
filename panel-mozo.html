@@ -8,7 +8,7 @@
   :root {
     --bg: #ede4d3; --card: #f7f1e4; --card2: #f1e7d6; --accent: #a9763f; --text: #1c1a16; --text-dim: #6b6256;
     --green: #4caf50; --amarillo: #b5891f; --violeta: #7a5ba6; --azul: #3d6fa8; --gris: #8a7f6e; --rojo: #c0392b;
-    --marron: #8a5a2e; --bordo: #7a1f2b;
+    --marron: #8a5a2e; --bordo: #7a1f2b; --cocina: #a9b82e;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   /* Scroll con los colores de la app, no el gris/blanco del navegador. */
@@ -74,6 +74,8 @@
   .mesa-box.color-amarillo { border-color: var(--amarillo); color: var(--amarillo); }
   .mesa-box.color-azul { border-color: var(--azul); color: var(--azul); }
   .mesa-box.color-violeta { border-color: var(--violeta); color: var(--violeta); }
+  /* La cocina llamó a este mozo porque tiene una duda con el pedido de esta mesa. */
+  .mesa-box.color-cocina { border-color: var(--cocina); color: var(--cocina); }
   /* Pedido listo: el único con un poquito de relleno (tenue, poco brillo);
      el contorno parpadea igual que los demás. */
   .mesa-box.color-verde {
@@ -133,6 +135,16 @@
   .mozo-asignado-tag { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(0,0,0,0.05); border: 1px solid rgba(0,0,0,0.12); border-radius: 10px; padding: 10px; font-size: 13px; margin-bottom: 16px; }
   .btn-cambiar-mozo { padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--accent); background: transparent; color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
   .aviso-asignar-obligatorio { padding: 14px; border-radius: 10px; background: rgba(192,57,43,0.1); border: 1.5px dashed var(--rojo); color: var(--text); font-size: 13.5px; text-align: center; }
+  /* Banner: la cocina llamó al mozo de esta mesa por una duda con el pedido. */
+  .aviso-cocina-llama {
+    display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center;
+    padding: 12px; border-radius: 10px; background: rgba(169,184,46,0.18); border: 1.5px dashed var(--cocina);
+    color: var(--text); font-size: 13.5px; margin-bottom: 14px;
+  }
+  .aviso-cocina-llama button {
+    padding: 8px 16px; border-radius: 8px; border: none; background: var(--cocina); color: #1c1a16;
+    font-weight: 700; font-size: 13px; cursor: pointer;
+  }
 
   .evento-row { background: var(--card2); border-radius: 10px; padding: 12px; margin-bottom: 10px; transition: transform 0.1s; }
   /* Fila de "pide la cuenta": todo el rectángulo es tocable para marcar atendido */
@@ -252,7 +264,7 @@
   .btn-agregar-pedido:active { transform: scale(0.97); }
   .btn-sin-stock-top {
     width: 100%; margin-bottom: 14px; padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700;
-    border: 2px solid var(--red); background: transparent; color: var(--red); cursor: pointer;
+    border: 2px solid var(--rojo); background: transparent; color: var(--rojo); cursor: pointer;
   }
   .btn-sin-stock-top:active { transform: scale(0.97); }
   .lista-sin-stock-actual { display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; margin-bottom: 14px; }
@@ -266,7 +278,8 @@
     padding: 6px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
   }
   .resultado-item-mozo.es-sin-stock { opacity: 0.6; }
-  .resultado-item-mozo button.btn-marcar-sin-stock { background: var(--red); }
+  .resultado-item-mozo button.btn-marcar-sin-stock { background: var(--rojo); }
+  .resultado-item-mozo > span { flex: 1; min-width: 0; }
   .input-buscar-mozo {
     width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--text-dim);
     background: var(--bg); color: var(--text); font-size: 14px; margin-bottom: 10px; box-sizing: border-box;
@@ -469,6 +482,7 @@
     <button class="btn-agregar-pedido" onclick="abrirAgregarPedido()">➕ Agregar algo que pidió en la mesa</button>
     <button class="btn-imprimir-pedido" id="btnImprimirPedido" onclick="imprimirPedidoMesa()">🖨️ Imprimir pedido</button>
     <div id="asignacionMozo"></div>
+    <div id="avisoCocinaLlama"></div>
     <div id="modalEventos"></div>
     <button class="close-btn" onclick="cerrarModal()">Cerrar</button>
   </div>
@@ -642,6 +656,10 @@
   function motivosDeMesa(mesaStr) {
     const eventos = eventosVisitaActual(mesaStr);
     const motivos = [];
+    const infoMesa = mesasInfo[mesaStr];
+    if (infoMesa && infoMesa.avisoCocina) {
+      motivos.push({ color: "cocina", texto: "📣 La cocina te está llamando" });
+    }
     if (eventos.some(e => e.tipo === "cuenta" && e.estado === "nuevo")) {
       motivos.push({ color: "violeta", texto: "Pide la cuenta" });
     }
@@ -803,7 +821,7 @@
       const abierta = mesaEstaAbierta(mesaStr);
       const finalizar = necesitaFinalizar(mesaStr);
 
-      box.classList.remove("color-amarillo", "color-azul", "color-violeta", "color-verde", "libre", "activa", "requiere-finalizar");
+      box.classList.remove("color-amarillo", "color-azul", "color-violeta", "color-verde", "color-cocina", "libre", "activa", "requiere-finalizar");
 
       if (finalizar) {
         box.classList.add("requiere-finalizar");
@@ -1741,6 +1759,21 @@
       document.getElementById("btnCambiarMozo").addEventListener("click", pintarFormularioAsignarMozo);
     } else {
       pintarFormularioAsignarMozo();
+    }
+
+    const avisoCocinaEl = document.getElementById("avisoCocinaLlama");
+    if (info.avisoCocina) {
+      avisoCocinaEl.innerHTML = `
+        <div class="aviso-cocina-llama">
+          📣 La cocina te está llamando: tiene una duda con el pedido de esta mesa.
+          <button id="btnDescartarAvisoCocina">Ya fui, descartar aviso</button>
+        </div>`;
+      document.getElementById("btnDescartarAvisoCocina").addEventListener("click", async () => {
+        try { await setDoc(doc(db, "mesas", mesa), { avisoCocina: false }, { merge: true }); }
+        catch (e) { console.error(e); }
+      });
+    } else {
+      avisoCocinaEl.innerHTML = "";
     }
 
     const cont = document.getElementById("modalEventos");

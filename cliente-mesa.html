@@ -352,6 +352,14 @@
   .btn-quitar { background: transparent; border: none; color: var(--red); font-size: 18px; font-weight: 700; padding: 4px 8px; }
 
   .hidden-step { display: none; }
+  .pago-delivery-wrap { margin: 14px 0; padding-top: 14px; border-top: 1px solid rgba(0,0,0,0.1); }
+  .titulo-seccion-pago { font-size: 13px; font-weight: 700; margin-bottom: 8px; color: var(--text-dim); }
+  .cambio-wrap { margin-top: 4px; }
+  .cambio-wrap input[type="number"] {
+    width: 100%; margin-top: 10px; padding: 11px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.18);
+    background: var(--card2); color: var(--text); font-size: 14px;
+  }
+  .form-msg-pago { font-size: 12.5px; color: var(--red); margin-top: 8px; }
 
   .aviso-full { display: none; position: fixed; inset: 0; z-index: 500; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; color: white; }
   .aviso-full.show { display: flex; }
@@ -512,6 +520,22 @@
     <h2>Tu pedido</h2>
     <div id="lineasCarrito"></div>
     <div class="resumen-box" id="resumenCarritoTotal"></div>
+    <div class="pago-delivery-wrap hidden-step" id="pagoDeliveryWrap">
+      <div class="titulo-seccion-pago">¿Cómo vas a pagar?</div>
+      <div class="opciones-grid">
+        <button type="button" class="opcion-chip" data-metodo-delivery="efectivo">💵 Efectivo</button>
+        <button type="button" class="opcion-chip" data-metodo-delivery="tarjeta">💳 Tarjeta</button>
+      </div>
+      <div class="cambio-wrap hidden-step" id="cambioWrap">
+        <div class="titulo-seccion-pago" style="margin-top:10px;">¿Necesitás cambio?</div>
+        <div class="opciones-grid">
+          <button type="button" class="opcion-chip" data-cambio="si">Sí</button>
+          <button type="button" class="opcion-chip" data-cambio="no">No</button>
+        </div>
+        <input type="number" id="cambioMontoInput" class="hidden-step" placeholder="¿De cuánto es el billete?" />
+      </div>
+      <div class="form-msg-pago hidden-step" id="pagoDeliveryMsg">Elegí cómo vas a pagar para poder enviar el pedido.</div>
+    </div>
     <div class="modal-btns">
       <button class="btn-cancelar" onclick="cerrarRevisionCarrito()">Seguir pidiendo</button>
       <button class="btn-confirmar" onclick="enviarPedido()">Enviar el pedido</button>
@@ -751,6 +775,23 @@
     const data = snap.data();
     aplicarPaleta(data && data.paletaActual ? data.paletaActual : "clasico");
     itemsSinStock = (data && Array.isArray(data.sinStock)) ? data.sinStock : [];
+    // Si algo que ya tenías en el carrito se queda sin stock (lo marcó el
+    // mozo mientras estabas pidiendo), lo sacamos del carrito automáticamente
+    // para que no se pueda terminar mandando un pedido con algo agotado.
+    if (typeof carritoSimple === "object" && typeof carritoComplejo !== "undefined") {
+      let sacoAlgo = false;
+      Object.keys(carritoSimple).forEach(id => {
+        if (itemsSinStock.includes(id)) { delete carritoSimple[id]; sacoAlgo = true; }
+      });
+      const antesLen = carritoComplejo.length;
+      carritoComplejo = carritoComplejo.filter(l => !l.itemId || !itemsSinStock.includes(l.itemId));
+      if (carritoComplejo.length !== antesLen) sacoAlgo = true;
+      if (sacoAlgo && typeof showToast === "function") {
+        showToast("Uno de los platos que tenías en el carrito se quedó sin stock y lo sacamos del pedido.", true, 4500);
+        if (typeof actualizarCartBar === "function") actualizarCartBar();
+        if (typeof renderLineasCarrito === "function") renderLineasCarrito();
+      }
+    }
     if (typeof render === "function") render();
   });
 
@@ -1449,7 +1490,7 @@
     if (faltaCoccion()) { document.getElementById("avisoCoccion")?.classList.add("show"); return; }
     const precio = calcularPrecioOpciones();
     const detalle = construirDetalleTexto();
-    const linea = { lineId: "l" + Date.now() + Math.random().toString(36).slice(2, 7), nombre: opcionesItemActual.nombre, detalle, precioLinea: precio };
+    const linea = { lineId: "l" + Date.now() + Math.random().toString(36).slice(2, 7), itemId: opcionesItemActual.id, nombre: opcionesItemActual.nombre, detalle, precioLinea: precio };
     // Para bebidas/postres viaja además como campo propio (no solo en el
     // texto) para que el panel del mozo sepa cuándo tiene que llevarlo.
     if (opcionesItemActual.esBebida || opcionesItemActual.esPostre) linea.momentoEntrega = opcionesEstado.cuando;
@@ -1506,6 +1547,9 @@
     document.getElementById("lineasCarrito").innerHTML = html;
     const subtotal = totalCarrito();
     document.getElementById("resumenCarritoTotal").innerHTML = `<div class="line total"><span>Total</span><span>$${subtotal}</span></div>`;
+    // El método de pago (y el vuelto) solo aplica a delivery: en la mesa esto
+    // se define recién al pedir la cuenta, con mozo de por medio.
+    document.getElementById("pagoDeliveryWrap").classList.toggle("hidden-step", !esDelivery);
 
     document.getElementById("lineasCarrito").querySelectorAll("[data-accion]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -1518,17 +1562,44 @@
     });
   }
 
-  function showToast(msg, esError) {
+  function showToast(msg, esError, duracionMs) {
     const toast = document.getElementById("toast");
     toast.textContent = msg;
     toast.classList.toggle("toast-error", !!esError);
     toast.classList.add("show");
-    setTimeout(() => toast.classList.remove("show"), esError ? 1400 : 2500);
+    setTimeout(() => toast.classList.remove("show"), duracionMs || (esError ? 1400 : 2500));
   }
 
   window.enviarPedido = async function () {
+    // Chequeo de seguridad de último momento: por si algo se quedó sin stock
+    // justo ahora y todavía no se alcanzó a sacar del carrito.
+    let sacoAlgoAlEnviar = false;
+    Object.keys(carritoSimple).forEach(id => {
+      if (itemsSinStock.includes(id)) { delete carritoSimple[id]; sacoAlgoAlEnviar = true; }
+    });
+    const antesLenEnvio = carritoComplejo.length;
+    carritoComplejo = carritoComplejo.filter(l => !l.itemId || !itemsSinStock.includes(l.itemId));
+    if (carritoComplejo.length !== antesLenEnvio) sacoAlgoAlEnviar = true;
+    if (sacoAlgoAlEnviar) {
+      render(); actualizarCartBar(); renderLineasCarrito();
+      showToast("Uno de los platos se quedó sin stock justo ahora: lo sacamos del pedido. Revisá el carrito y volvé a enviar.", true, 4500);
+      return;
+    }
     const cant = cantidadCarrito();
     if (cant === 0) return;
+    if (esDelivery) {
+      if (!metodoPagoDelivery) {
+        document.getElementById("pagoDeliveryMsg").classList.remove("hidden-step");
+        return;
+      }
+      if (metodoPagoDelivery === "efectivo" && necesitaCambioDelivery === "si") {
+        const monto = Number(document.getElementById("cambioMontoInput").value);
+        if (!monto || monto <= 0) {
+          showToast("Poné de cuánto es el billete para calcular el vuelto.", true);
+          return;
+        }
+      }
+    }
     const items = [];
     Object.keys(carritoSimple).forEach(id => {
       const item = buscarItemPorId(id);
@@ -1552,6 +1623,11 @@
         payloadPedido.origen = "app";
         payloadPedido.nombreCliente = clienteLogueado() ? clienteSesion.nombre : null;
         payloadPedido.telefonoEntrega = clienteLogueado() ? clienteSesion.telefono : null;
+        payloadPedido.metodoPago = metodoPagoDelivery;
+        if (metodoPagoDelivery === "efectivo") {
+          payloadPedido.necesitaCambio = necesitaCambioDelivery === "si";
+          payloadPedido.cambioPara = necesitaCambioDelivery === "si" ? Number(document.getElementById("cambioMontoInput").value) : null;
+        }
         if (direccionEntrega) {
           payloadPedido.direccion = [direccionEntrega.calle, direccionEntrega.barrio].filter(Boolean).join(", ");
           payloadPedido.referencia = direccionEntrega.referencia || null;
@@ -1563,6 +1639,8 @@
       const docRef = await addDoc(collection(db, "eventos"), payloadPedido);
       for (const id of Object.keys(carritoSimple)) delete carritoSimple[id];
       carritoComplejo = [];
+      metodoPagoDelivery = null; necesitaCambioDelivery = null;
+      document.querySelectorAll('[data-metodo-delivery], [data-cambio]').forEach(b => b.classList.remove('selected'));
       render(); actualizarCartBar(); cerrarRevisionCarrito();
       showToast("Pedido enviado ✓");
       registrarPedidoEnBarra(docRef.id);
@@ -1822,6 +1900,40 @@
       actualizarResumenCuenta();
     });
   });
+
+  // Método de pago + vuelto para delivery (se elige al enviar el pedido,
+  // ya que ahí no hay mozo que después pregunte "¿cómo vas a pagar?").
+  let metodoPagoDelivery = null;
+  let necesitaCambioDelivery = null;
+  document.querySelectorAll('[data-metodo-delivery]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      metodoPagoDelivery = btn.dataset.metodoDelivery;
+      document.querySelectorAll('[data-metodo-delivery]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      document.getElementById("pagoDeliveryMsg").classList.add("hidden-step");
+      const cambioWrap = document.getElementById("cambioWrap");
+      const montoInput = document.getElementById("cambioMontoInput");
+      if (metodoPagoDelivery === "efectivo") {
+        cambioWrap.classList.remove("hidden-step");
+      } else {
+        cambioWrap.classList.add("hidden-step");
+        necesitaCambioDelivery = null;
+        document.querySelectorAll('[data-cambio]').forEach(b => b.classList.remove('selected'));
+        montoInput.classList.add("hidden-step");
+        montoInput.value = "";
+      }
+    });
+  });
+  document.querySelectorAll('[data-cambio]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      necesitaCambioDelivery = btn.dataset.cambio;
+      document.querySelectorAll('[data-cambio]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      const montoInput = document.getElementById("cambioMontoInput");
+      if (necesitaCambioDelivery === "si") { montoInput.classList.remove("hidden-step"); montoInput.focus(); }
+      else { montoInput.classList.add("hidden-step"); montoInput.value = ""; }
+    });
+  });
   document.querySelectorAll('[data-propina]').forEach(btn => {
     btn.addEventListener('click', () => {
       propinaTipoElegido = btn.dataset.propina;
@@ -1836,9 +1948,13 @@
   });
   document.getElementById("montoPropinaInput").addEventListener("input", actualizarResumenCuenta);
 
+  // Guardado para poder mostrarle al invitado, en el cartel final, cuántos
+  // puntos hubiese ganado si se hubiera registrado (ver mostrarRegistroSiCorresponde).
+  let ultimoTotalCuentaPagado = 0;
   window.confirmarCuenta = async function () {
     if (!metodoPagoElegido) { showToast("Elegí un método de pago", true); return; }
     const { propina, descPuntos, descEfectivo, descCupon, totalACobrar } = calcularTotalesCuenta();
+    ultimoTotalCuentaPagado = totalACobrar;
     try {
       const payloadCuenta = {
         tipo: "cuenta", mesa: mesa, estado: "nuevo", metodoPago: metodoPagoElegido,
@@ -2112,13 +2228,20 @@
     if (!clienteLogueado()) {
       document.getElementById("avisoRegistro").classList.add("show");
     } else {
-      const puntos = clienteSesion.puntos || 0;
       const sub = document.getElementById("subAvisoDescuentoFuturo");
-      if (puntos >= PUNTOS_UMBRAL_CANJE) {
-        sub.textContent = `Ya tenés ${puntos.toLocaleString("es-UY")} puntos acumulados: en tu próxima visita los podés canjear por un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+      if (clienteSesion.invitado) {
+        // Pidió como invitado: no tiene puntos propios, pero le mostramos
+        // cuántos hubiese ganado para invitarlo a registrarse la próxima vez.
+        const puntosHubiera = Math.max(0, Math.round(ultimoTotalCuentaPagado || 0));
+        sub.textContent = `Pediste como invitado, así que esta compra no sumó puntos — pero si te hubieras registrado, habrías ganado ${puntosHubiera.toLocaleString("es-UY")} puntos. Registrate la próxima vez para empezar a sumar y poder canjear un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento al llegar a ${PUNTOS_UMBRAL_CANJE.toLocaleString("es-UY")}.`;
       } else {
-        const faltan = PUNTOS_UMBRAL_CANJE - puntos;
-        sub.textContent = `Llevás ${puntos.toLocaleString("es-UY")} puntos acumulados. Te faltan ${faltan.toLocaleString("es-UY")} para poder canjear un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+        const puntos = clienteSesion.puntos || 0;
+        if (puntos >= PUNTOS_UMBRAL_CANJE) {
+          sub.textContent = `Ya tenés ${puntos.toLocaleString("es-UY")} puntos acumulados: en tu próxima visita los podés canjear por un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+        } else {
+          const faltan = PUNTOS_UMBRAL_CANJE - puntos;
+          sub.textContent = `Llevás ${puntos.toLocaleString("es-UY")} puntos acumulados. Te faltan ${faltan.toLocaleString("es-UY")} para poder canjear un ${Math.round(PUNTOS_DESCUENTO_CANJE * 100)}% de descuento.`;
+        }
       }
       document.getElementById("avisoDescuentoFuturo").classList.add("show");
       // A los 10 segundos de ver sus puntos, se le cierra la sesión sola
