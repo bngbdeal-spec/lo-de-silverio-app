@@ -111,9 +111,8 @@
     padding: 1px 8px; font-weight: 700;
   }
   .columna-estado-lista { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
-  .columna-estado-lista:empty::after {
-    content: "Nada por ahora"; font-size: 12px; color: var(--text-dim); text-align: center;
-    display: block; padding: 14px 0;
+  .columna-estado-vacia {
+    font-size: 12px; color: var(--text-dim); text-align: center; padding: 14px 10px; line-height: 1.4;
   }
 
   .historial-wrap { margin-top: 10px; }
@@ -666,9 +665,16 @@
     document.getElementById("contListo").textContent = colListo.length;
     document.getElementById("contEnCamino").textContent = colEnCamino.length;
 
-    document.getElementById("listaColNuevo").innerHTML = colNuevo.map(tarjetaPedidoHtml).join("");
-    document.getElementById("listaColListo").innerHTML = colListo.map(tarjetaPedidoHtml).join("");
-    document.getElementById("listaColEnCamino").innerHTML = colEnCamino.map(tarjetaPedidoHtml).join("");
+    const vacio = (texto) => `<div class="columna-estado-vacia">${texto}</div>`;
+    document.getElementById("listaColNuevo").innerHTML = colNuevo.length
+      ? colNuevo.map(tarjetaPedidoHtml).join("")
+      : vacio("Acá van a ir apareciendo los pedidos a medida que lleguen, en tiempo real.");
+    document.getElementById("listaColListo").innerHTML = colListo.length
+      ? colListo.map(tarjetaPedidoHtml).join("")
+      : vacio("Acá van a aparecer los pedidos ya prontos, que salieron de la cocina.");
+    document.getElementById("listaColEnCamino").innerHTML = colEnCamino.length
+      ? colEnCamino.map(tarjetaPedidoHtml).join("")
+      : vacio("Acá van a aparecer los pedidos que ya están yendo en camino.");
 
     const piso = pisoSegundosParaRango(rangoHistorialActual);
     const historialFiltrado = historial.filter(p => (p.creado?.seconds || 0) >= piso);

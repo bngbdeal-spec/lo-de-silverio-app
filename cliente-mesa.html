@@ -532,7 +532,7 @@
           <button type="button" class="opcion-chip" data-cambio="si">Sí</button>
           <button type="button" class="opcion-chip" data-cambio="no">No</button>
         </div>
-        <input type="number" id="cambioMontoInput" class="hidden-step" placeholder="¿De cuánto es el billete?" />
+        <input type="number" id="cambioMontoInput" class="hidden-step" placeholder="¿De cuánto?" />
       </div>
       <div class="form-msg-pago hidden-step" id="pagoDeliveryMsg">Elegí cómo vas a pagar para poder enviar el pedido.</div>
     </div>
@@ -625,6 +625,16 @@
     <div class="modal-btns">
       <button class="btn-cancelar" onclick="cerrarModalConfirmarLogout()">Cancelar</button>
       <button class="btn-confirmar" onclick="confirmarCerrarSesionCliente()">Cerrar sesión igual</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="confirmOverlay">
+  <div class="modal">
+    <div class="sub" id="confirmTexto" style="font-size: 14.5px; color: var(--text); margin-bottom: 16px;"></div>
+    <div class="modal-btns">
+      <button class="btn-cancelar" id="btnConfirmCancelar">Cancelar</button>
+      <button class="btn-confirmar" id="btnConfirmAceptar">Aceptar</button>
     </div>
   </div>
 </div>
@@ -1997,6 +2007,20 @@
     } catch (e) { showToast("Error al solicitar. Probá de nuevo.", true); console.error(e); }
   };
 
+  // ---------- Modal de confirmación propio (reemplaza al confirm() nativo) ----------
+  let _resolverConfirm = null;
+  window.mostrarConfirm = function (texto) {
+    document.getElementById("confirmTexto").textContent = texto;
+    document.getElementById("confirmOverlay").classList.add("show");
+    return new Promise((resolve) => { _resolverConfirm = resolve; });
+  };
+  function _cerrarConfirm(resultado) {
+    document.getElementById("confirmOverlay").classList.remove("show");
+    if (_resolverConfirm) { _resolverConfirm(resultado); _resolverConfirm = null; }
+  }
+  document.getElementById("btnConfirmAceptar").addEventListener("click", () => _cerrarConfirm(true));
+  document.getElementById("btnConfirmCancelar").addEventListener("click", () => _cerrarConfirm(false));
+
   // ---------- Avisos de pantalla completa: 2 segundos y se cierran solos ----------
   function vibrarYSonar() {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
@@ -2106,7 +2130,8 @@
   // El cliente de delivery puede confirmar él mismo que el pedido llegó, sin
   // esperar a que el encargado lo marque desde panelencargado-delivery.html.
   window.confirmarLlegadaPedido = async function (id) {
-    if (!confirm("¿Confirmás que el pedido ya llegó a tus manos?")) return;
+    const confirmado = await mostrarConfirm("¿Confirmás que el pedido ya llegó a tus manos?");
+    if (!confirmado) return;
     try {
       await updateDoc(doc(db, "eventos", id), { estado: "entregado", tiempoEntregado: serverTimestamp() });
       showToast("¡Gracias! Avisamos que tu pedido llegó 🛵");
